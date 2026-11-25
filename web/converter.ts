@@ -4,6 +4,7 @@ import { lookup, lookupOrigins } from './dictionary';
 
 // Port of app/services/tokenizer.py, converter.py and disambiguation.py.
 const hangul = /^[가-힣]+$/u;
+const hasHangul = /[가-힣]/u;
 const cjk = /[\u3400-\u9fff\uf900-\ufaff]/u;
 const noun = (t: KiwiToken) => t.tag.startsWith('NN') || t.tag === 'NR' || t.tag === 'NP';
 const verb = (t: KiwiToken) => ['VV','VA','VX','VCP','VCN'].includes(t.tag);
@@ -84,15 +85,21 @@ function groups(text: string, tokens: KiwiToken[]): Group[] {
 function forms(text:string, groups:Group[]): string[] {
   const out = new Set<string>();
   for (const group of groups) {
-    for (const t of group.tokens) {
-      if (content(t)) out.add(t.form);
-      if (verb(t) && hangul.test(t.form)) { out.add(t.form+'다'); if (t.form.endsWith('하')) out.add(t.form.slice(0,-1)); }
-      if (noun(t) && hangul.test(t.form)) { out.add(t.form+'하다'); out.add(t.form+'되다'); }
+    for (let idx = 0; idx < group.tokens.length; idx++) {
+      const t = group.tokens[idx];
+      if (content(t)) {
+        out.add(t.form);
+        const next = group.tokens[idx + 1];
+        if (next && next.tag.startsWith('XS') && ['하','되','시키'].includes(next.form)) out.add(t.form + '하다');
+      }
+      if (verb(t) && hangul.test(t.form)) out.add(t.form + '다');
     }
     for (let i=0;i<group.tokens.length;i++) for (let j=i+2;j<=Math.min(group.tokens.length,i+8);j++) {
       const part=group.tokens.slice(i,j);
       if (part.some(t=>particle(t)||punct(t))) continue;
-      out.add(text.slice(part[0].start,part.at(-1)!.start+part.at(-1)!.len));
+      const slice = text.slice(part[0].start,part.at(-1)!.start+part.at(-1)!.len);
+      if (!hasHangul.test(slice)) continue;
+      out.add(slice);
       out.add(part.map(t=>t.form).join(''));
     }
   }
@@ -100,13 +107,46 @@ function forms(text:string, groups:Group[]): string[] {
 }
 let collocationPromise: Promise<Record<string,string>> | undefined;
 function defaultCollocations(): Promise<Record<string,string>> {
-  return collocationPromise ??= fetch('/static/collocations.json').then(r => r.ok ? r.json() as Promise<Record<string,string>> : {});
+  return collocationPromise ??= fetch('/static/collocations.json')
+    .then(r => r.ok ? r.json() as Promise<Record<string,string>> : {})
+    .catch(() => { collocationPromise = undefined; return {}; });
 }
-export async function convert(text: string, tokens: KiwiToken[], lookupFn: typeof lookup = lookup, collocations?: Record<string,string>, originFn: typeof lookupOrigins = lookupOrigins): Promise<Segment[]> {
+export function prefetchCollocations(): Promise<Record<string,string>> {
+  return defaultCollocations();
+}
+
+const ORIGIN_EXCLUDED = new Set(['non_content_token','whitespace_or_empty','particle','stem_suffix','inter_token_gap','trailing_text']);
+export async function populateOrigins(segments: Segment[], originFn: typeof lookupOrigins = lookupOrigins): Promise<boolean> {
+  const unresolved = segments.filter(s => !s.origin && s.original.trim() && !ORIGIN_EXCLUDED.has(s.selection_reason ?? ''));
+  if (!unresolved.length) return false;
+  const origins = await originFn(unresolved.map(s => s.original));
+  let updated = false;
+  for (const segment of unresolved) {
+    const rows = origins[segment.original] ?? [];
+    if (!rows.length) continue;
+    const values = [...new Set(rows.map(r => r.origin_raw).filter((v): v is string => !!v))];
+    const raw = values.length ? values.join(' / ') : '고유어';
+    const type = values.length ? (cjk.test(raw) ? 'hanja' : 'loanword') : 'native';
+    segment.origin = { type, language: type === 'hanja' ? 'Hanja' : type === 'native' ? 'Korean' : /[A-Za-z]/.test(raw) ? 'English' : null, raw, entry_id: rows[0].entry_id };
+    updated = true;
+  }
+  return updated;
+}
+
+export async function convert(
+  text: string,
+  tokens: KiwiToken[],
+  lookupFn: typeof lookup = lookup,
+  collocations?: Record<string,string>,
+  originFn: typeof lookupOrigins = lookupOrigins,
+  options?: { skipOrigins?: boolean }
+): Promise<Segment[]> {
   if (!text) return [];
   const allGroups = groups(text,tokens);
-  const candidates = await lookupFn(forms(text,allGroups));
-  collocations ??= await defaultCollocations();
+  const [candidates, resolvedCollocations] = await Promise.all([
+    lookupFn(forms(text,allGroups)),
+    collocations ? Promise.resolve(collocations) : defaultCollocations(),
+  ]);
   const boundaries = [...text.matchAll(/[.!?。！？\r\n]+/gu)].map(m => m.index + m[0].length);
   const bySentence = new Map<number, KiwiToken[]>();
   for (const token of tokens) if (content(token)) {
@@ -141,7 +181,7 @@ export async function convert(text: string, tokens: KiwiToken[], lookupFn: typeo
         const choices=candidates[word]?.length?candidates[word]:candidates[part.map(t=>t.form).join('')];
         if (!choices?.length) continue;
         const context=(contextAt.get(token.start) ?? []).filter(f=>f!==word && f!==part.map(t=>t.form).join(''));
-        const scored=scoreCandidates(choices,token.tag,context,collocations);
+        const scored=scoreCandidates(choices,token.tag,context,resolvedCollocations);
         const [status,selected]=select(scored);
         if (status==='converted' && selected?.replacement) {
           add(position,end,'converted',selected.replacement,scored,selected,'whole_word_match');
@@ -155,7 +195,7 @@ export async function convert(text: string, tokens: KiwiToken[], lookupFn: typeo
         let choices=candidates[token.form]??[];
         if (!choices.length && verb(token)) choices=candidates[token.form+'다']??[];
         if (!choices.length && verbal) choices=candidates[token.form+'하다']??[];
-        const scored=scoreCandidates(choices,token.tag,(contextAt.get(token.start) ?? []).filter(f=>f!==token.form),collocations);
+        const scored=scoreCandidates(choices,token.tag,(contextAt.get(token.start) ?? []).filter(f=>f!==token.form),resolvedCollocations);
         const [status,selected]=select(scored);
         add(position,end,status,status==='converted'&&selected?display(token,selected,text.slice(position,end)):undefined,scored,selected,choices.length?'insufficient_evidence':undefined);
       } else add(position,end,'kept',undefined,[],undefined,particle(token)?'particle':token.tag.startsWith('XS')?'stem_suffix':'non_content_token');
@@ -164,18 +204,6 @@ export async function convert(text: string, tokens: KiwiToken[], lookupFn: typeo
     if (position<group.end) {add(position,group.end,'kept',undefined,[],undefined,'trailing_text');position=group.end;}
   }
   if (position<text.length) add(position,text.length,'kept',undefined,[],undefined,'trailing_fill');
-  const excluded = new Set(['non_content_token','whitespace_or_empty','particle','stem_suffix','inter_token_gap','trailing_text']);
-  const unresolved = segments.filter(s=>!s.origin && s.original.trim() && !excluded.has(s.selection_reason??''));
-  if (unresolved.length) {
-    const origins = await originFn(unresolved.map(s=>s.original));
-    for (const segment of unresolved) {
-      const rows = origins[segment.original]??[];
-      if (!rows.length) continue;
-      const values=[...new Set(rows.map(r=>r.origin_raw).filter((v):v is string=>!!v))];
-      const raw=values.length?values.join(' / '):'고유어';
-      const type=values.length?(cjk.test(raw)?'hanja':'loanword'):'native';
-      segment.origin={type,language:type==='hanja'?'Hanja':type==='native'?'Korean':/[A-Za-z]/.test(raw)?'English':null,raw,entry_id:rows[0].entry_id};
-    }
-  }
+  if (!options?.skipOrigins) await populateOrigins(segments, originFn);
   return segments;
 }

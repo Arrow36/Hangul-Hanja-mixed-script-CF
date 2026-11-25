@@ -1,0 +1,14 @@
+/model/v0.24.0/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/static/kiwi-wasm.v0.24.0.wasm
+  Cache-Control: public, max-age=31536000, immutable
+
+/static/collocations.json
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/static/i18n/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/static/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400

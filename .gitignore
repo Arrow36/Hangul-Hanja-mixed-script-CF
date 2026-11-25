@@ -9,10 +9,17 @@ public/model/
 public/static/client.js
 public/static/kiwi-worker.js
 public/static/kiwi-wasm.wasm
+public/static/kiwi-wasm.*.wasm
+public/static/app.min.js
+public/static/styles.min.css
+public/static/languages.min.js
+public/static/i18n/
+web/generated/
 output/
 __pycache__/
 *.pyc
 tests_cf/converter.bundle.mjs
+tests_cf/db.bundle.mjs
 work-kiwi-model.tgz
 work-main.db
 !dictionary-snapshots/*.zip

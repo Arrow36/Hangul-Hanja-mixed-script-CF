@@ -507,6 +507,9 @@ async function fetchDictVersion() {
         const resp = await fetch('/api/version');
         if (resp.ok) {
             const data = await resp.json();
+            if (typeof window !== 'undefined' && window.cfSetDictVersion) {
+                window.cfSetDictVersion(data.data_version ?? null);
+            }
             if (data.data_version) {
                 const matched = String(data.data_version).match(/(\d{4})[-_]?(\d{2})[-_]?(\d{2})/);
                 if (matched) {
@@ -579,6 +582,14 @@ function applyLanguage() {
     renderResult();
     if (state.sidebarEntry && !state.sidebarClosed) {
         renderSidebar(state.sidebarSegment);
+        if (typeof window !== 'undefined' && window.categoryI18n && window.categoryI18n.ensure) {
+            const targetLang = state.language;
+            window.categoryI18n.ensure(targetLang).then(() => {
+                if (state.language === targetLang && state.sidebarEntry && !state.sidebarClosed) {
+                    renderSidebar(state.sidebarSegment);
+                }
+            });
+        }
     } else if (state.lastSearchResults && !state.sidebarClosed) {
         renderSearchResults(state.lastSearchResults);
     }
@@ -615,6 +626,15 @@ btnEtym.addEventListener('click', () => {
     state.showEtymology = !state.showEtymology;
     btnEtym.classList.toggle('active', state.showEtymology);
     renderResult();
+    if (state.showEtymology && state.segments.length && typeof window !== 'undefined' && window.cfPopulateOrigins) {
+        const revision = state.inputRevision;
+        const segmentsSnapshot = state.segments;
+        window.cfPopulateOrigins(segmentsSnapshot).then(updated => {
+            if (updated && state.showEtymology && revision === state.inputRevision && state.segments === segmentsSnapshot) {
+                renderResult();
+            }
+        }).catch(() => undefined);
+    }
 });
 
 btnLayout.addEventListener('click', () => {
@@ -789,6 +809,14 @@ async function convertText(text) {
         state.lastProcessingMs = (endTime - startTime).toFixed(1);
         updateFooterStats();
         renderResult();
+        if (state.showEtymology && typeof window !== 'undefined' && window.cfPopulateOrigins) {
+            const segmentsSnapshot = state.segments;
+            window.cfPopulateOrigins(segmentsSnapshot).then(updated => {
+                if (updated && request.isCurrent() && state.showEtymology && state.segments === segmentsSnapshot) {
+                    renderResult();
+                }
+            }).catch(() => undefined);
+        }
     } catch (error) {
         if (error.name === 'AbortError' || !request.isCurrent()) return;
         console.error('Conversion error:', error);
@@ -807,7 +835,13 @@ async function lookupEntry(entryId, segmentData = null) {
     openSidebar();
     try {
         elSidebarContent.textContent = m('loading');
-        const resp = await fetch(`/api/entries/${entryId}`, { signal: request.signal });
+        const i18nReady = (typeof window !== 'undefined' && window.categoryI18n && window.categoryI18n.ensure)
+            ? window.categoryI18n.ensure(state.language)
+            : Promise.resolve();
+        const [resp] = await Promise.all([
+            fetch(`/api/entries/${entryId}`, { signal: request.signal }),
+            i18nReady,
+        ]);
         if (!resp.ok) throw new Error('Entry lookup failed');
         const data = await resp.json();
         if (!request.isCurrent() || state.sidebarClosed) return;
@@ -828,7 +862,13 @@ async function searchDictionary(query, searchType = 'written_form', page = 1) {
     openSidebar();
     try {
         elSidebarContent.textContent = m('searching');
-        const resp = await fetch(`/api/lookup?query=${encodeURIComponent(query)}&search_type=${encodeURIComponent(searchType)}&page=${page}&page_size=20`, { signal: request.signal });
+        const i18nReady = (typeof window !== 'undefined' && window.categoryI18n && window.categoryI18n.ensure)
+            ? window.categoryI18n.ensure(state.language)
+            : Promise.resolve();
+        const [resp] = await Promise.all([
+            fetch(`/api/lookup?query=${encodeURIComponent(query)}&search_type=${encodeURIComponent(searchType)}&page=${page}&page_size=20`, { signal: request.signal }),
+            i18nReady,
+        ]);
         if (!resp.ok) throw new Error('Search failed');
         const data = await resp.json();
         if (!request.isCurrent() || state.sidebarClosed) return;
