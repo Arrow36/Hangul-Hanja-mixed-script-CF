@@ -1,10 +1,10 @@
 {
-  "data_version": "20261019",
-  "source_filename": "전체 내려받기_한국어기초사전_json_20261019.zip",
-  "sha256": "C8F9FFBF7E9BE1F1EC86FA29E4160A75EEE8044FC081C27788DADF3CEB66D34E",
+  "data_version": "20261119",
+  "source_filename": "전체 내려받기_한국어기초사전_json_20261119.zip",
+  "sha256": "347FE2D225FF2ADB48E4CA04FC7AD2004FF4B051B16925B3F43F4D8CE9584ADC",
   "total_entries": 56555,
   "total_senses": 76833,
-  "total_examples": 659520,
+  "total_examples": 659873,
   "entries_with_hanja_origin": 34150,
   "parser_version": "20261023.1"
 }
