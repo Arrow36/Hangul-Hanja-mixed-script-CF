@@ -16,8 +16,8 @@ MANIFEST_PATH = MODEL_ROOT / 'manifest.json'
 TS_MANIFEST_PATH = ROOT / 'web' / 'generated' / 'model-manifest.ts'
 URL = 'https://github.com/bab2min/Kiwi/releases/download/v0.24.0/kiwi_model_v0.24.0_base.tgz'
 SHA256 = '33188ba932bba4717bad5244bbec0ef8b1c9cbb47e26e68394a7976d8d779083'
-FILES = ('combiningRule.txt', 'default.dict', 'extract.mdl', 'multi.dict',
-         'sj.morph', 'typo.dict', 'cong.mdl', 'nounchr.mdl', 'dialect.dict')
+FILES = ('combiningRule.txt', 'default.dict', 'extract.mdl',
+         'sj.morph', 'cong.mdl', 'nounchr.mdl', 'dialect.dict')
 CHUNK = 4 * 1024 * 1024
 
 
@@ -75,6 +75,11 @@ def cleanup_legacy_assets() -> None:
     if MODEL_ROOT.exists():
         for item in MODEL_ROOT.iterdir():
             if item.is_file() and item.name != 'manifest.json':
+                item.unlink(missing_ok=True)
+    if MODEL_DIR.exists():
+        valid_prefixes = tuple(f'{name}.' for name in FILES)
+        for item in MODEL_DIR.iterdir():
+            if item.is_file() and not item.name.startswith(valid_prefixes):
                 item.unlink(missing_ok=True)
 
 

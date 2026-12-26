@@ -20,8 +20,8 @@ interface ChunkTask {
   index: number;
 }
 
-const CONCURRENCY = 6;
-const CACHE_NAME = `kiwi-model-${MODEL_MANIFEST.version}`;
+const CONCURRENCY = Math.min(6, Math.max(3, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4));
+const CACHE_NAME = `kiwi-model-raw-${MODEL_MANIFEST.version}`;
 
 async function openModelCache(): Promise<Cache | null> {
   if (typeof caches === 'undefined') return null;
@@ -153,18 +153,20 @@ async function loadModel(onProgress: (progress: KiwiProgress) => void): Promise<
     while (cursor < tasks.length) {
       const task = tasks[cursor++];
       const path = `${manifest.baseUrl}${task.partName}`;
-      let compressed: Uint8Array | null = null;
+      const rawCacheKey = `${path}.raw`;
+      let hitRaw = false;
 
       if (cache) {
         try {
-          const cached = await cache.match(path);
+          const cached = await cache.match(rawCacheKey);
           if (cached) {
-            const buf = new Uint8Array(await cached.arrayBuffer());
-            if (buf.byteLength === task.compressedSize) {
-              compressed = buf;
+            const rawBuf = new Uint8Array(await cached.arrayBuffer());
+            if (rawBuf.byteLength === task.rawSize) {
+              files[task.fileName].set(rawBuf, task.rawOffset);
               setTaskLoaded(task.index, task.compressedSize);
+              hitRaw = true;
             } else {
-              await cache.delete(path);
+              await cache.delete(rawCacheKey);
             }
           }
         } catch {
@@ -172,8 +174,8 @@ async function loadModel(onProgress: (progress: KiwiProgress) => void): Promise<
         }
       }
 
-      if (!compressed) {
-        compressed = await fetchPart(path, bytes => setTaskLoaded(task.index, bytes));
+      if (!hitRaw) {
+        let compressed = await fetchPart(path, bytes => setTaskLoaded(task.index, bytes));
         if (compressed.byteLength !== task.compressedSize) {
           setTaskLoaded(task.index, 0);
           compressed = await fetchPart(path, bytes => setTaskLoaded(task.index, bytes), 'no-store');
@@ -182,14 +184,14 @@ async function loadModel(onProgress: (progress: KiwiProgress) => void): Promise<
           throw new ModelError({ code: 'size', file: task.partName, expected: task.compressedSize, actual: compressed.byteLength });
         }
         setTaskLoaded(task.index, task.compressedSize);
+        await decompressInto(compressed, files[task.fileName], task.rawOffset, task.rawSize, task.partName);
         if (cache) {
-          void cache.put(path, new Response(compressed as unknown as BodyInit, {
-            headers: { 'content-type': 'application/gzip' },
+          const rawCopy = files[task.fileName].slice(task.rawOffset, task.rawOffset + task.rawSize);
+          void cache.put(rawCacheKey, new Response(rawCopy as unknown as BodyInit, {
+            headers: { 'content-type': 'application/octet-stream' },
           })).catch(() => undefined);
         }
       }
-
-      await decompressInto(compressed, files[task.fileName], task.rawOffset, task.rawSize, task.partName);
     }
   }
 
@@ -202,7 +204,14 @@ async function loadModel(onProgress: (progress: KiwiProgress) => void): Promise<
   onProgress({ loadedBytes: totalBytes, totalBytes, phase: 'initializing' });
 
   try {
-    return await builder.build({ modelFiles: files, modelType: 'cong' });
+    const kiwi = await builder.build({
+      modelFiles: files,
+      modelType: 'cong',
+      loadMultiDict: false,
+      loadTypoDict: false,
+    });
+    for (const key of Object.keys(files)) delete files[key];
+    return kiwi;
   } catch (cause) {
     throw new ModelError({ code: 'build', detail: message(cause) });
   }
