@@ -1,4 +1,4 @@
-"""Split category_i18n.js into per-language JSON files and build minified app.min.js."""
+"""Split i18n bundles into per-language JSON files and build minified app.min.js."""
 import json
 import os
 import re
@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / 'public' / 'static'
 I18N_DIR = STATIC / 'i18n'
 SOURCE_I18N = STATIC / 'category_i18n.js'
+SOURCE_UI_EXTRA = STATIC / 'ui_locales_extra.json'
 APP_INPUTS = ('requests.js', 'dictionary-text.js', 'category_i18n_loader.js', 'app.js')
 
 
@@ -41,6 +42,11 @@ def extract_object(source: str, marker: str) -> dict:
     raise ValueError(f'Unterminated object for {marker} in {SOURCE_I18N}')
 
 
+def write_if_changed(path: Path, text: str) -> None:
+    if not path.exists() or path.read_text(encoding='utf-8') != text:
+        path.write_text(text, encoding='utf-8')
+
+
 def split_category_i18n() -> None:
     I18N_DIR.mkdir(parents=True, exist_ok=True)
     source = SOURCE_I18N.read_text(encoding='utf-8')
@@ -55,9 +61,17 @@ def split_category_i18n() -> None:
                 for term, values in entries.items()
             }
         payload = json.dumps({'categories': categories, 'enums': enums}, ensure_ascii=False, separators=(',', ':'))
-        out_path = I18N_DIR / f'category-{lang}.json'
-        if not out_path.exists() or out_path.read_text(encoding='utf-8') != payload:
-            out_path.write_text(payload, encoding='utf-8')
+        write_if_changed(I18N_DIR / f'category-{lang}.json', payload)
+
+
+def split_ui_locales() -> None:
+    if not SOURCE_UI_EXTRA.exists():
+        return
+    I18N_DIR.mkdir(parents=True, exist_ok=True)
+    extra = json.loads(SOURCE_UI_EXTRA.read_text(encoding='utf-8'))
+    for lang, bundle in extra.items():
+        payload = json.dumps(bundle, ensure_ascii=False, separators=(',', ':'))
+        write_if_changed(I18N_DIR / f'ui-{lang}.json', payload)
 
 
 def esbuild_bin() -> str:
@@ -81,6 +95,7 @@ def minify_app_bundle() -> None:
 
 def main() -> None:
     split_category_i18n()
+    split_ui_locales()
     minify_app_bundle()
 
 

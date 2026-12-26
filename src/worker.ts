@@ -95,9 +95,10 @@ async function api(request: Request, env: Env, ctx?: ExecutionContext): Promise<
     const type = url.searchParams.get('search_type') ?? 'written_form';
     const page = Number(url.searchParams.get('page') ?? 1);
     const size = Number(url.searchParams.get('page_size') ?? 20);
-    if (!query || query.length > 200 || !['written_form', 'origin', 'entry_id'].includes(type) || !Number.isInteger(page) || page < 1 || page > 10000 || !Number.isInteger(size) || size < 1 || size > 100 || (type === 'entry_id' && !/^\d+$/.test(query))) return error('INVALID_QUERY', 'Invalid lookup parameters', 400);
+    const lang = url.searchParams.get('lang') ?? undefined;
+    if (!query || query.length > 200 || !['written_form', 'origin', 'entry_id'].includes(type) || !Number.isInteger(page) || page < 1 || page > 10000 || !Number.isInteger(size) || size < 1 || size > 100 || (type === 'entry_id' && !/^\d+$/.test(query)) || (lang !== undefined && !/^[a-z-]{2,8}$/.test(lang))) return error('INVALID_QUERY', 'Invalid lookup parameters', 400);
     const cacheKey = new Request(new URL(`/__edge_cache/${CACHE_VERSION}${path}${url.search}`, url));
-    return cachedResponse(cacheKey, ctx, async () => json(await search(env.DB, query, type, page, size), 200, READ_CACHE_CONTROL));
+    return cachedResponse(cacheKey, ctx, async () => json(await search(env.DB, query, type, page, size, lang), 200, READ_CACHE_CONTROL));
   }
 
   const entryMatch = /^\/api\/entries\/(\d+)(\/raw)?$/.exec(path);

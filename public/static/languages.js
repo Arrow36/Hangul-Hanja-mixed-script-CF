@@ -26,3 +26,7 @@ const LanguageRoutes = (() => {
     }
     return {fromPath, initialLanguage, remember, navigate};
 })();
+if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+    const fonts = document.getElementById('google-fonts-css');
+    if (fonts && fonts.media === 'print') fonts.media = 'all';
+}

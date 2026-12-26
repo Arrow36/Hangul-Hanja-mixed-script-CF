@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const read = name => fs.readFileSync(path.join(__dirname, '../app/static', name), 'utf8');
+const read = name => fs.readFileSync(path.join(__dirname, '../public/static', name), 'utf8');
 const app = read('app.js');
 function harness() {
     const pending = [];
     const ctx = {
         AbortController, console,
-        state: {sidebarClosed:false, inputRevision:0, selectedSegmentId:0, segments:[]},
+        state: {sidebarClosed:false, inputRevision:0, selectedSegmentId:0, segments:[], userChoices:new Map()},
         elSidebarContent:{}, openSidebar(){ctx.state.sidebarClosed=false;},
         m:x=>x,t:x=>x,showToast(){},renderResult(){},
         renderSearchResults(data){ctx.rendered=data.query;},
@@ -58,6 +58,22 @@ test('candidate result is discarded after segments are replaced',async()=>{
     h.ctx.state.segments=[{segment_id:0,original:'경제'}];
     h.respond(0,{display_text:'發展',matched_entry_id:2,is_reliable:true});await request;
     assert.equal(old.display_text,'발전');assert.equal(h.pending.length,1);
+});
+test('full candidate resolves locally in 0ms and propagates to matching ambiguous segments', async () => {
+    const h = harness();
+    const candA = { entry_id: 10, written_form: '사과', origin_raw: '沙果', replacement: '沙果', is_reliable: 1 };
+    const candB = { entry_id: 11, written_form: '사과', origin_raw: '謝過', replacement: '謝過', is_reliable: 1 };
+    const seg0 = { segment_id: 0, original: '사과', display_text: '사과', status: 'ambiguous', candidates: [candA, candB] };
+    const seg1 = { segment_id: 1, original: '사과', display_text: '사과', status: 'ambiguous', candidates: [candA, candB] };
+    h.ctx.state.segments = [seg0, seg1];
+    await h.ctx.applyCandidateChoice(0, 1);
+    assert.equal(h.pending.length, 1);
+    assert.equal(h.pending[0].url, '/api/entries/11');
+    assert.equal(seg0.display_text, '謝過');
+    assert.equal(seg0.status, 'converted');
+    assert.equal(seg1.display_text, '謝過');
+    assert.equal(seg1.status, 'converted');
+    assert.equal(h.ctx.state.userChoices.get('사과'), 11);
 });
 test('explicit /kr overrides saved language and navigation preserves URL details',()=>{
     const ctx={location:{pathname:'/kr',search:'?source=share',hash:'#text',protocol:'https:'},navigator:{languages:['en-US']},localStorage:{getItem:()=> 'zh',setItem(){}},document:{},history:{pushState(_a,_b,url){ctx.url=url;}}};

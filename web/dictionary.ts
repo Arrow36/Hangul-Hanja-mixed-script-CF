@@ -2,6 +2,12 @@ import type { Candidate } from './types';
 
 export interface OriginRow { entry_id: number; origin_raw: string | null }
 
+type CandidateTuple = [number, string | null, string | null, string | null, number, string | null, string | null, number | null];
+interface StaticCandidatesPayload {
+  version: string;
+  words: Record<string, CandidateTuple[]>;
+}
+
 const memory = new Map<string, Candidate[]>();
 const originsMemory = new Map<string, OriginRow[]>();
 
@@ -10,11 +16,65 @@ const DB_VERSION = 1;
 const STORE_CANDIDATES = 'candidates';
 const STORE_ORIGINS = 'origins';
 const STORE_META = 'meta';
+const CANDIDATES_CACHE = 'hanja-candidates-v1';
 const BATCH_SIZE = 80;
 const CONCURRENCY = 4;
 
 let dbPromise: Promise<IDBDatabase | null> | undefined;
 let versionSyncPromise: Promise<void> = Promise.resolve();
+let knownServerVersion: string | null = null;
+let staticWords: Record<string, CandidateTuple[]> | null = null;
+let staticWordsVersion: string | null = null;
+let candidatesPromise: Promise<boolean> | undefined;
+
+async function decompressGzipJson<T>(response: Response): Promise<T | null> {
+  if (typeof DecompressionStream === 'undefined' || !response.body) return null;
+  const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+  const text = await new Response(stream).text();
+  return JSON.parse(text) as T;
+}
+
+async function loadStaticCandidates(versionHint?: string | null): Promise<boolean> {
+  if (typeof fetch === 'undefined' || typeof DecompressionStream === 'undefined') return false;
+  const url = versionHint ? `/static/candidates.json.gz?v=${encodeURIComponent(versionHint)}` : '/static/candidates.json.gz';
+  try {
+    let cache: Cache | null = null;
+    if (typeof caches !== 'undefined') {
+      try {
+        cache = await caches.open(CANDIDATES_CACHE);
+        const hit = await cache.match(url);
+        if (hit) {
+          const parsed = await decompressGzipJson<StaticCandidatesPayload>(hit);
+          if (parsed && parsed.words && typeof parsed.words === 'object') {
+            staticWords = parsed.words;
+            staticWordsVersion = parsed.version || null;
+            return true;
+          }
+        }
+      } catch {
+        cache = null;
+      }
+    }
+
+    const resp = await fetch(url);
+    if (!resp.ok) return false;
+    const clone = cache ? resp.clone() : null;
+    const parsed = await decompressGzipJson<StaticCandidatesPayload>(resp);
+    if (!parsed || !parsed.words || typeof parsed.words !== 'object') return false;
+    staticWords = parsed.words;
+    staticWordsVersion = parsed.version || null;
+    if (cache && clone) {
+      void cache.put(url, clone).catch(() => undefined);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function preloadCandidates(): Promise<boolean> {
+  return candidatesPromise ??= loadStaticCandidates();
+}
 
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -38,6 +98,10 @@ function openDb(): Promise<IDBDatabase | null> {
 
 export function setDictionaryVersion(version: string | null): Promise<void> {
   if (!version) return Promise.resolve();
+  knownServerVersion = version;
+  if (staticWords && staticWordsVersion && staticWordsVersion !== version) {
+    candidatesPromise = loadStaticCandidates(version);
+  }
   versionSyncPromise = versionSyncPromise.then(async () => {
     const db = await openDb();
     if (!db) return;
@@ -172,7 +236,27 @@ async function fetchBatched<T>(
   return out;
 }
 
-export function lookup(words: string[]): Promise<Record<string, Candidate[]>> {
+export async function lookup(words: string[]): Promise<Record<string, Candidate[]>> {
+  if (candidatesPromise) await candidatesPromise;
+  if (staticWords && (!knownServerVersion || knownServerVersion === staticWordsVersion)) {
+    const unique = [...new Set(words.filter(w => w.length > 0 && w.length <= 100))];
+    const out: Record<string, Candidate[]> = {};
+    for (const word of unique) {
+      const tuples = staticWords[word];
+      out[word] = tuples ? tuples.map(t => ({
+        entry_id: t[0],
+        written_form: word,
+        origin_raw: t[1],
+        replacement: t[2],
+        replacement_type: t[3],
+        is_reliable: t[4],
+        part_of_speech: t[5],
+        vocabulary_level: t[6],
+        homonym_number: t[7],
+      })) : [];
+    }
+    return out;
+  }
   return fetchBatched<Candidate>('/api/dictionary/batch', words, memory, STORE_CANDIDATES);
 }
 

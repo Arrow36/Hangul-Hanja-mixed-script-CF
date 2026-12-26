@@ -82,8 +82,9 @@ app.add_middleware(
 )
 
 # Static files
-STATIC_DIR = Path(__file__).parent / "static"
-STATIC_DIR.mkdir(exist_ok=True)
+PUBLIC_DIR = Path(__file__).parent.parent / "public"
+STATIC_DIR = PUBLIC_DIR / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
@@ -104,7 +105,7 @@ async def localized_index(language_path: str):
         return RedirectResponse("/kr", status_code=308)
     if language_path not in LANGUAGE_PATHS:
         raise HTTPException(status_code=404, detail="Language not supported")
-    return FileResponse(STATIC_DIR / "index.html", media_type="text/html",
+    return FileResponse(PUBLIC_DIR / "index.html", media_type="text/html",
                         headers={"Cache-Control": "no-cache"})
 
 

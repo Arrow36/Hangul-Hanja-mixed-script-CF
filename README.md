@@ -58,7 +58,17 @@ Workers Paid 账户可在额度内连续运行两条导入命令，仍需保留�
 
 `dictionary-snapshots/` 中的 ZIP 通过 Git LFS 保存。新快照下载后放进该目录，提交并推送即可保存源文件；`git lfs pull` 可在新电脑取回完整 ZIP。GitHub 页面显示的是 LFS 指针，不能直接浏览 ZIP 内的词条。词典文本归属韩国国立国语院，来源及许可见本 README 开头。
 
-下面以从 `20261119` 更新到仓库最新快照 `20261219` 为例，在 **PowerShell** 中执行。需要保留两个快照的本地 SQLite；若没有旧库，可从仓库中的旧 ZIP 重新运行导入命令生成。`output/` 和 SQLite 均不提交 Git。新快照日期请替换为真实文件名。
+新快照也可通过自动化脚本或 GitHub Actions（[update-dictionary.yml](.github/workflows/update-dictionary.yml)，每月 20–25 日定时检查韩国国立国语院下载页）自动完成检测、导入、增量更新 D1 与部署：
+
+```powershell
+# 仅检查是否有新快照
+python scripts/auto_update_dictionary.py --check-only
+
+# 自动下载、导入、生成增量、同步远端 D1 并更新静态候选与搭配
+python scripts/auto_update_dictionary.py --apply-remote
+```
+
+若需手动从旧快照逐步比对更新，以下以从 `20261119` 更新到仓库最新快照 `20261219` 为例，在 **PowerShell** 中执行。需要保留两个快照的本地 SQLite；若没有旧库，可从仓库中的旧 ZIP 重新运行导入命令生成。`output/` 和 SQLite 均不提交 Git。新快照日期请替换为真实文件名。
 
 ```powershell
 New-Item -ItemType Directory output/snapshots -Force | Out-Null

@@ -88,7 +88,7 @@ function localizeExampleType(exStr, lang) {{
 }}
 """
 
-with open('app/static/category_i18n.js', 'w', encoding='utf-8') as f:
+with open('public/static/category_i18n.js', 'w', encoding='utf-8') as f:
     f.write(js_content)
 
-print(f"Successfully compiled app/static/category_i18n.js ({len(js_content)} bytes)")
+print(f"Successfully compiled public/static/category_i18n.js ({len(js_content)} bytes)")

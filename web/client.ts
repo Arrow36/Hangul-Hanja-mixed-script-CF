@@ -1,7 +1,7 @@
 import { initializeKiwi, tokenize, KiwiLoadError } from './kiwi';
 import type { KiwiFailure, KiwiProgress } from './kiwi';
 import { convert, populateOrigins, prefetchCollocations } from './converter';
-import { setDictionaryVersion } from './dictionary';
+import { preloadCandidates, setDictionaryVersion } from './dictionary';
 import { modelLoadingText, modelFailureText } from './model-status';
 import type { Segment } from './types';
 
@@ -37,6 +37,7 @@ window.addEventListener('popstate', () => {
 });
 
 void prefetchCollocations();
+void preloadCandidates();
 
 initializeKiwi(nextProgress => {
   progress = nextProgress;

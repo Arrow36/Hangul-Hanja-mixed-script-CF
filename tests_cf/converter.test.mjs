@@ -42,3 +42,29 @@ test('skipOrigins defers origin lookup and populateOrigins fills origins identic
   const immediate = await convert('하늘', tokens, async () => ({}), collocations, originFn);
   assert.deepEqual(deferred, immediate);
 });
+
+test('determiner -적 compounds, adverbs (MAG), and mixed nouns preserve Hanja and suffixes', async () => {
+  const text = '시대적 간절히 대개 청바지';
+  const tokens = [
+    { form: '시대', tag: 'NNG', start: 0, len: 2 },
+    { form: '적', tag: 'XSN', start: 2, len: 1 },
+    { form: '간절히', tag: 'MAG', start: 4, len: 3 },
+    { form: '대개', tag: 'MAG', start: 8, len: 2 },
+    { form: '청바지', tag: 'NNG', start: 11, len: 3 },
+  ];
+  const mockCandidates = {
+    '시대적': [{ entry_id: 1, written_form: '시대적', origin_raw: '時代的', replacement: '時代的', replacement_type: 'pure_hanja', is_reliable: 1, part_of_speech: '관형사', vocabulary_level: '고급', homonym_number: 0 }],
+    '간절히': [{ entry_id: 2, written_form: '간절히', origin_raw: '懇切히', replacement: '懇切', replacement_type: 'mixed', is_reliable: 1, part_of_speech: '부사', vocabulary_level: '고급', homonym_number: 0 }],
+    '대개': [{ entry_id: 3, written_form: '대개', origin_raw: '大槪', replacement: '大槪', replacement_type: 'pure_hanja', is_reliable: 1, part_of_speech: '부사', vocabulary_level: '중급', homonym_number: 0 }],
+    '청바지': [{ entry_id: 4, written_form: '청바지', origin_raw: '靑바지', replacement: '靑', replacement_type: 'mixed', is_reliable: 1, part_of_speech: '명사', vocabulary_level: '초급', homonym_number: 0 }],
+  };
+  const segments = await convert(
+    text,
+    tokens,
+    async words => Object.fromEntries(words.map(w => [w, mockCandidates[w] ?? []])),
+    collocations,
+    async words => Object.fromEntries(words.map(w => [w, []])),
+    { skipOrigins: true }
+  );
+  assert.equal(segments.map(s => s.display_text).join(''), '時代的 懇切히 大槪 靑바지');
+});

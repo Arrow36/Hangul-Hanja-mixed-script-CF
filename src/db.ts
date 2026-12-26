@@ -12,6 +12,11 @@ interface Compatibility {
   references?: Record<string, number | null>;
 }
 
+const UI_DICT_LANGUAGE: Record<string, string> = {
+  zh: '중국어', en: '영어', ja: '일본어', fr: '프랑스어', es: '스페인어',
+  ru: '러시아어', vi: '베트남어', mn: '몽골어', ar: '아랍어', th: '타이어', id: '인도네시아어',
+};
+
 export async function batchCandidates(db: D1Database, words: string[]): Promise<Record<string, Candidate[]>> {
   const result: Record<string, Candidate[]> = Object.fromEntries(words.map(w => [w, []]));
   if (!words.length) return result;
@@ -33,7 +38,7 @@ export async function batchOrigins(db: D1Database, words: string[]): Promise<Rec
   return result;
 }
 
-export async function search(db: D1Database, query: string, type: string, page: number, size: number) {
+export async function search(db: D1Database, query: string, type: string, page: number, size: number, uiLang?: string) {
   let where: string;
   let params: (string | number)[];
   if (type === 'entry_id') {
@@ -47,11 +52,17 @@ export async function search(db: D1Database, query: string, type: string, page: 
     where = `${field} >= ? AND ${field} < ?`;
     params = [query, upper];
   }
+  const dictLang = uiLang ? UI_DICT_LANGUAGE[uiLang] : undefined;
+  const translatedCols = dictLang
+    ? `, (SELECT eq.lemma FROM equivalents eq JOIN senses s ON s.id=eq.sense_id WHERE s.entry_id=entries.id AND eq.language=? ORDER BY s.sense_number, eq.id LIMIT 1) AS translated_lemma,
+       (SELECT eq.definition FROM equivalents eq JOIN senses s ON s.id=eq.sense_id WHERE s.entry_id=entries.id AND eq.language=? ORDER BY s.sense_number, eq.id LIMIT 1) AS translated_preview`
+    : '';
+  const listParams = dictLang ? [dictLang, dictLang, ...params, size, (page - 1) * size] : [...params, size, (page - 1) * size];
   const [countRes, listRes] = await db.batch([
     db.prepare(`SELECT count(*) AS n FROM entries WHERE ${where}`).bind(...params),
     db.prepare(`SELECT id,target_code,written_form,homonym_number,part_of_speech,origin_raw,vocabulary_level,
-      (SELECT definition FROM senses WHERE entry_id=entries.id ORDER BY sense_number LIMIT 1) AS definition_preview
-      FROM entries WHERE ${where} ORDER BY written_form,homonym_number LIMIT ? OFFSET ?`).bind(...params, size, (page - 1) * size),
+      (SELECT definition FROM senses WHERE entry_id=entries.id ORDER BY sense_number LIMIT 1) AS definition_preview${translatedCols}
+      FROM entries WHERE ${where} ORDER BY written_form,homonym_number LIMIT ? OFFSET ?`).bind(...listParams),
   ]);
   const total = (countRes.results[0] as { n?: number } | undefined)?.n ?? 0;
   return { query, total, page, page_size: size, results: listRes.results as Row[] };
@@ -75,7 +86,6 @@ function detailStatements(db: D1Database, entryId: number): D1PreparedStatement[
     db.prepare('SELECT * FROM equivalents WHERE sense_id IN (SELECT id FROM senses WHERE entry_id=?) ORDER BY id').bind(entryId),
     db.prepare('SELECT * FROM sense_examples WHERE sense_id IN (SELECT id FROM senses WHERE entry_id=?) ORDER BY id').bind(entryId),
     db.prepare('SELECT * FROM sense_relations WHERE sense_id IN (SELECT id FROM senses WHERE entry_id=?) ORDER BY id').bind(entryId),
-    db.prepare('SELECT * FROM multimedia WHERE sense_id IN (SELECT id FROM senses WHERE entry_id=?) ORDER BY id').bind(entryId),
     db.prepare('SELECT * FROM word_forms WHERE entry_id=? ORDER BY id').bind(entryId),
     db.prepare('SELECT * FROM form_representations WHERE word_form_id IN (SELECT id FROM word_forms WHERE entry_id=?) ORDER BY id').bind(entryId),
     db.prepare('SELECT * FROM related_forms WHERE entry_id=? ORDER BY id').bind(entryId),
@@ -105,7 +115,6 @@ export async function entryDetail(db: D1Database, id: number): Promise<Row | nul
   const equiv = groupByKey(childResults[2].results as Row[], 'sense_id');
   const examples = groupByKey(childResults[3].results as Row[], 'sense_id');
   const relations = groupByKey(childResults[4].results as Row[], 'sense_id');
-  const media = groupByKey(childResults[5].results as Row[], 'sense_id');
 
   entry.senses = senses.map(s => ({
     ...s,
@@ -113,13 +122,13 @@ export async function entryDetail(db: D1Database, id: number): Promise<Row | nul
     equivalents: equiv.get(Number(s.id)) ?? [],
     examples: examples.get(Number(s.id)) ?? [],
     relations: relations.get(Number(s.id)) ?? [],
-    multimedia: media.get(Number(s.id)) ?? [],
+    multimedia: [],
   }));
 
-  const wordForms = childResults[6].results as Row[];
-  const representations = groupByKey(childResults[7].results as Row[], 'word_form_id');
+  const wordForms = childResults[5].results as Row[];
+  const representations = groupByKey(childResults[6].results as Row[], 'word_form_id');
   entry.word_forms = compatibility.word_forms ?? wordForms.map(w => ({ ...w, sub_forms: representations.get(Number(w.id)) ?? [] }));
-  entry.related_forms = childResults[8].results as Row[];
+  entry.related_forms = childResults[7].results as Row[];
   entry.raw_json = null;
   return entry;
 }

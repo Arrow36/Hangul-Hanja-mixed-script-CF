@@ -8,20 +8,41 @@ const hasHangul = /[가-힣]/u;
 const cjk = /[\u3400-\u9fff\uf900-\ufaff]/u;
 const noun = (t: KiwiToken) => t.tag.startsWith('NN') || t.tag === 'NR' || t.tag === 'NP';
 const verb = (t: KiwiToken) => ['VV','VA','VX','VCP','VCN'].includes(t.tag);
+const modifier = (t: KiwiToken) => t.tag === 'MM' || t.tag === 'MAG';
 const particle = (t: KiwiToken) => t.tag.startsWith('J') || t.tag.startsWith('E');
 const punct = (t: KiwiToken) => t.tag.startsWith('S');
-const content = (t: KiwiToken) => hangul.test(t.form) && (noun(t) || verb(t));
+const content = (t: KiwiToken) => hangul.test(t.form) && (noun(t) || verb(t) || modifier(t));
 const posTags: Record<string, string[]> = {
   '명사':['NNG','NNP','NNB','NR','NP'], '동사':['VV','VX','XSV'], '형용사':['VA','VCP','VCN','XSA'],
   '부사':['MAG','MAJ'], '관형사':['MM'], '감탄사':['IC'], '대명사':['NP'], '수사':['NR'],
   '접사':['XPN','XSN','XSV','XSA'], '의존 명사':['NNB'], '보조 동사':['VX'], '보조 형용사':['VX'], '고유 명사':['NNP']
 };
-function scoreCandidates(candidates: Candidate[], tag: string, context: string[], collocations: Record<string,string>): Candidate[] {
+
+function upperBound(sorted: number[], target: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function scoreCandidates(
+  candidates: Candidate[],
+  tag: string,
+  context: string[],
+  collocations: Record<string,string>,
+  extraTags: string[] = []
+): Candidate[] {
+  const activeTags = extraTags.length ? [tag, ...extraTags] : [tag];
   const scored = candidates.map(c => {
     let score = 0; const reasons: string[] = [];
     if (c.is_reliable && c.replacement) { score += .3; reasons.push('reliable_replacement'); }
     if (c.part_of_speech) {
-      if ((posTags[c.part_of_speech] ?? []).some(t => tag.startsWith(t))) { score += .2; reasons.push('pos_match'); }
+      const mapped = posTags[c.part_of_speech] ?? [];
+      if (activeTags.some(active => mapped.some(t => active.startsWith(t)))) { score += .2; reasons.push('pos_match'); }
       else { score -= .1; reasons.push('pos_mismatch'); }
     }
     if (c.origin_raw) for (const word of context) {
@@ -42,6 +63,7 @@ function scoreCandidates(candidates: Candidate[], tag: string, context: string[]
   }
   return [...unique.values()];
 }
+
 function select(scored: Candidate[]): ['converted' | 'ambiguous' | 'no_match', Candidate | undefined] {
   const top = scored[0];
   if (!top) return ['no_match', undefined];
@@ -50,26 +72,38 @@ function select(scored: Candidate[]): ['converted' | 'ambiguous' | 'no_match', C
   if (scored.length > 1 && (top.score ?? 0) < .5) return ['ambiguous', undefined];
   return ['ambiguous', top];
 }
+
 function origin(c: Candidate | undefined): Segment['origin'] {
   if (!c?.origin_raw) return null;
   const isHanja = cjk.test(c.origin_raw);
   return { type:isHanja?'hanja':'loanword', language:isHanja?'Hanja':/[A-Za-z]/.test(c.origin_raw)?'English':null, raw:c.origin_raw, entry_id:c.entry_id };
 }
-function display(t: KiwiToken, selected: Candidate, original: string): string {
+
+function formatDisplay(selected: Candidate, original: string, token?: KiwiToken): string {
   const replacement = selected.replacement;
   if (!replacement) return original;
-  if (verb(t) && t.form.endsWith('하') && replacement.length < original.length) return replacement + original.slice(replacement.length);
+  if (token && verb(token) && token.form.endsWith('하') && replacement.length < original.length) {
+    return replacement + original.slice(replacement.length);
+  }
   if (selected.replacement_type === 'pure_hanja') return replacement;
   if (selected.replacement_type === 'mixed') {
-    const prefix = /^[\u3400-\u9fff\uf900-\ufaff]+/u.exec(replacement)?.[0];
-    return prefix && prefix.length === t.form.length ? prefix : replacement;
+    if (replacement.length < original.length && selected.origin_raw === replacement + original.slice(replacement.length)) {
+      return selected.origin_raw;
+    }
+    if (token) {
+      const prefix = /^[\u3400-\u9fff\uf900-\ufaff]+/u.exec(replacement)?.[0];
+      return prefix && prefix.length === token.form.length ? prefix : replacement;
+    }
+    return replacement;
   }
   if (selected.replacement_type === 'slash_variants') {
     const first = replacement.split('/')[0]?.trim();
-    return first && /^[\u3400-\u9fff\uf900-\ufaff]+$/u.test(first) && first.length === t.form.length ? first : original;
+    const targetLen = token ? token.form.length : original.length;
+    return first && /^[\u3400-\u9fff\uf900-\ufaff]+$/u.test(first) && first.length === targetLen ? first : original;
   }
   return original;
 }
+
 interface Group { start:number; end:number; tokens:KiwiToken[] }
 function groups(text: string, tokens: KiwiToken[]): Group[] {
   const out: Group[] = []; let current: Group | undefined;
@@ -82,6 +116,7 @@ function groups(text: string, tokens: KiwiToken[]): Group[] {
   if (current) out.push(current);
   return out;
 }
+
 function forms(text:string, groups:Group[]): string[] {
   const out = new Set<string>();
   for (const group of groups) {
@@ -105,6 +140,7 @@ function forms(text:string, groups:Group[]): string[] {
   }
   return [...out];
 }
+
 let collocationPromise: Promise<Record<string,string>> | undefined;
 function defaultCollocations(): Promise<Record<string,string>> {
   return collocationPromise ??= fetch('/static/collocations.json')
@@ -150,7 +186,7 @@ export async function convert(
   const boundaries = [...text.matchAll(/[.!?。！？\r\n]+/gu)].map(m => m.index + m[0].length);
   const bySentence = new Map<number, KiwiToken[]>();
   for (const token of tokens) if (content(token)) {
-    const sentence = boundaries.filter(b => b <= token.start).length;
+    const sentence = upperBound(boundaries, token.start);
     const list = bySentence.get(sentence) ?? []; list.push(token); bySentence.set(sentence,list);
   }
   const contextAt = new Map<number,string[]>();
@@ -181,10 +217,12 @@ export async function convert(
         const choices=candidates[word]?.length?candidates[word]:candidates[part.map(t=>t.form).join('')];
         if (!choices?.length) continue;
         const context=(contextAt.get(token.start) ?? []).filter(f=>f!==word && f!==part.map(t=>t.form).join(''));
-        const scored=scoreCandidates(choices,token.tag,context,resolvedCollocations);
+        const lastPart = part.at(-1)!;
+        const extraTags = lastPart.tag === 'XSN' && lastPart.form === '적' ? ['MM', 'NNG'] : [];
+        const scored=scoreCandidates(choices,token.tag,context,resolvedCollocations,extraTags);
         const [status,selected]=select(scored);
         if (status==='converted' && selected?.replacement) {
-          add(position,end,'converted',selected.replacement,scored,selected,'whole_word_match');
+          add(position,end,'converted',formatDisplay(selected,word),scored,selected,'whole_word_match');
           position=end;i=j;matched=true;break;
         }
       }
@@ -197,7 +235,7 @@ export async function convert(
         if (!choices.length && verbal) choices=candidates[token.form+'하다']??[];
         const scored=scoreCandidates(choices,token.tag,(contextAt.get(token.start) ?? []).filter(f=>f!==token.form),resolvedCollocations);
         const [status,selected]=select(scored);
-        add(position,end,status,status==='converted'&&selected?display(token,selected,text.slice(position,end)):undefined,scored,selected,choices.length?'insufficient_evidence':undefined);
+        add(position,end,status,status==='converted'&&selected?formatDisplay(selected,text.slice(position,end),token):undefined,scored,selected,choices.length?'insufficient_evidence':undefined);
       } else add(position,end,'kept',undefined,[],undefined,particle(token)?'particle':token.tag.startsWith('XS')?'stem_suffix':'non_content_token');
       position=end;i++;
     }

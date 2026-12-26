@@ -10,13 +10,16 @@ const state = {
     inputRevision: 0,
     latestRequestId: 0,
     showEtymology: false,
-    showSpaces: true,
+    showSpaces: localStorage.getItem('ui-spaces') !== 'false',
     showHighlight: localStorage.getItem('ui-highlight') !== 'false',
-    layoutMode: 'aligned', // 'aligned', 'mixed', or 'original'
+    layoutMode: ['aligned', 'mixed', 'original'].includes(localStorage.getItem('ui-layout')) ? localStorage.getItem('ui-layout') : 'aligned',
+    copyFormat: 'plain',
     selectedSegmentId: null,
     sidebarEntry: null,
     sidebarSegment: null,
     lastSearchResults: null,
+    lastSearchQuery: '',
+    lastSearchType: 'written_form',
     lastProcessingMs: null,
     conversionError: null,
     isConverting: false,
@@ -27,6 +30,7 @@ const state = {
     currentRequestedEntryId: null,
     entryRequestCounter: 0,
     dictDataDate: null,
+    userChoices: new Map(),
     language: LanguageRoutes.initialLanguage()
 };
 
@@ -50,7 +54,11 @@ const UI = {
         dateUnknown: 'JSON 词典数据（日期未知）',
         dataShort: '数据', charsShort: n => `${n}字`,
         statusShort: { ready: '就绪', done: '完成', converting: '转换中…', error: '失败' },
-        modalTitle: '信息与说明', modalLegend: '图例说明', modalDict: '词典数据', modalTime: '处理耗时', modalAbout: '关于项目', modalDownload: '前往国立国语院下载页面 ↗'
+        modalTitle: '信息与说明', modalLegend: '图例说明', modalDict: '词典数据', modalTime: '处理耗时', modalAbout: '关于项目', modalDownload: '前往国立国语院下载页面 ↗',
+        audioError: '无法播放音频', copyEmpty: '没有可复制的文本', copyFailed: '复制失败',
+        prevPage: '上一页', nextPage: '下一页',
+        copyPlain: '当前文本', copyParen: '漢字(한자)', copyRuby: 'Ruby 注音',
+        relationsTitle: '相关词'
     },
     ko: {
         etym: '어원', split: '주음', aligned: '대조', copy: '복사', clear: '지우기',
@@ -71,7 +79,11 @@ const UI = {
         dateUnknown: 'JSON 사전 데이터 (날짜 미상)',
         dataShort: '데이터', charsShort: n => `${n}자`,
         statusShort: { ready: '준비', done: '완료', converting: '변환 중…', error: '오류' },
-        modalTitle: '정보 및 안내', modalLegend: '범례 안내', modalDict: '사전 데이터', modalTime: '처리 시간', modalAbout: '프로젝트 정보', modalDownload: '국립국어원 다운로드 페이지로 이동 ↗'
+        modalTitle: '정보 및 안내', modalLegend: '범례 안내', modalDict: '사전 데이터', modalTime: '처리 시간', modalAbout: '프로젝트 정보', modalDownload: '국립국어원 다운로드 페이지로 이동 ↗',
+        audioError: '음원 링크를 재생할 수 없습니다', copyEmpty: '복사할 텍스트가 없습니다', copyFailed: '복사 실패',
+        prevPage: '이전', nextPage: '다음',
+        copyPlain: '표시 텍스트', copyParen: '漢字(한자)', copyRuby: 'Ruby 태그',
+        relationsTitle: '관련어'
     },
     en: {
         etym: 'Etymology', split: 'Reading', aligned: 'Aligned', copy: 'Copy', clear: 'Clear',
@@ -92,196 +104,11 @@ const UI = {
         dateUnknown: 'JSON dictionary data (date unknown)',
         dataShort: 'Data', charsShort: n => `${n} chars`,
         statusShort: { ready: 'Ready', done: 'Done', converting: 'Converting…', error: 'Error' },
-        modalTitle: 'Information & Legend', modalLegend: 'Legend', modalDict: 'Dictionary Data', modalTime: 'Processing Time', modalAbout: 'About Project', modalDownload: 'Go to National Institute of Korean Language download ↗'
-    },
-    ja: {
-        etym: '語源', split: '注音', aligned: '対照', copy: 'コピー', clear: '消去',
-        showSpaces: '空白を表示', hideSpaces: '空白を隠す', highlight: '強調表示',
-        ready: '準備完了', converting: '変換中…', done: '変換完了', error: '変換エラー',
-        chars: '文字', placeholder: '韓国語の文章を入力または貼り付けてください……',
-        empty: '漢字ハングル交じり文の結果がここに表示されます。',
-        dictionary: '辞書検索・詳細', search: '検索', searchPlaceholder: '辞書を検索……',
-        searchWord: '見出し語', searchOrigin: '原語', searchId: 'ID',
-        word: '見出し語', origin: '原語', processing: '処理時間',
-        definitions: '語義', examples: '用例', candidates: '候補選択',
-        details: '原本データをすべて表示', copied: 'コピーしました', selected: '選択済み',
-        originalText: '原文', mixedText: '漢字ハングル交じり',
-        legendConverted: 'オレンジ：確実な変換', legendAmbiguous: '青：曖昧、候補選択が必要',
-        jsonData: 'JSON辞書データ',
-        noTranslationNotice: '（日本語訳がないため、韓国語原文を表示します）',
-        dateUpdated: d => `JSON辞書データ 更新日：${d}`,
-        dateUnknown: 'JSON辞書データ（日付不明）',
-        dataShort: 'データ', charsShort: n => `${n}字`,
-        statusShort: { ready: '準備', done: '完了', converting: '変換中…', error: 'エラー' },
-        modalTitle: '情報と凡例', modalLegend: '凡例の説明', modalDict: '辞書データ', modalTime: '処理時間', modalAbout: 'プロジェクトについて', modalDownload: '国立国語院ダウンロードページへ ↗'
-    },
-    fr: {
-        etym: 'Étymologie', split: 'Lecture', aligned: 'Aligné', copy: 'Copier', clear: 'Effacer',
-        showSpaces: 'Afficher les espaces', hideSpaces: 'Masquer les espaces', highlight: 'Mise en valeur',
-        ready: 'Prêt', converting: 'Conversion…', done: 'Terminé', error: 'Erreur',
-        chars: 'caractères', placeholder: 'Saisissez ou collez un texte coréen…',
-        empty: 'Le résultat mixte coréen–hanja apparaîtra ici.',
-        dictionary: 'Dictionnaire', search: 'Rechercher', searchPlaceholder: 'Rechercher…',
-        searchWord: 'Mot', searchOrigin: 'Origine', searchId: 'ID',
-        word: 'Mot', origin: 'Origine', processing: 'Temps de traitement',
-        definitions: 'Définitions', examples: 'Exemples', candidates: 'Candidats',
-        details: 'Voir les données source', copied: 'Copié', selected: 'Sélectionné',
-        originalText: 'Original', mixedText: 'Écriture mixte',
-        legendConverted: 'Orange : conversion fiable', legendAmbiguous: 'Bleu : ambigu, choisir un candidat',
-        jsonData: 'Données JSON du dictionnaire',
-        noTranslationNotice: '(Aucune traduction française disponible, affichage du coréen original)',
-        dateUpdated: d => `Données JSON du dictionnaire mis à jour le ${d}`,
-        dateUnknown: 'Données JSON du dictionnaire (date inconnue)',
-        dataShort: 'Données', charsShort: n => `${n} car.`,
-        statusShort: { ready: 'Prêt', done: 'Terminé', converting: 'Conversion…', error: 'Erreur' },
-        modalTitle: 'Informations et légende', modalLegend: 'Légende', modalDict: 'Données du dictionnaire', modalTime: 'Temps de traitement', modalAbout: 'À propos du projet', modalDownload: 'Aller sur la page de téléchargement ↗'
-    },
-    es: {
-        etym: 'Etimología', split: 'Lectura', aligned: 'Alineado', copy: 'Copiar', clear: 'Borrar',
-        showSpaces: 'Mostrar espacios', hideSpaces: 'Ocultar espacios', highlight: 'Resaltado',
-        ready: 'Listo', converting: 'Convirtiendo…', done: 'Terminado', error: 'Error',
-        chars: 'caracteres', placeholder: 'Escriba o pegue texto coreano…',
-        empty: 'El resultado mixto coreano–hanja aparecerá aquí.',
-        dictionary: 'Diccionario', search: 'Buscar', searchPlaceholder: 'Buscar…',
-        searchWord: 'Palabra', searchOrigin: 'Origen', searchId: 'ID',
-        word: 'Palabra', origin: 'Origen', processing: 'Tiempo de proceso',
-        definitions: 'Definiciones', examples: 'Ejemplos', candidates: 'Candidatos',
-        details: 'Ver datos originales', copied: 'Copiado', selected: 'Seleccionado',
-        originalText: 'Original', mixedText: 'Escritura mixta',
-        legendConverted: 'Naranja: conversión fiable', legendAmbiguous: 'Azul: ambiguo; elija un candidato',
-        jsonData: 'Datos JSON del diccionario',
-        noTranslationNotice: '(Sin traducción al español disponible, se muestra el original en coreano)',
-        dateUpdated: d => `Datos JSON del diccionario actualizado el ${d}`,
-        dateUnknown: 'Datos JSON del diccionario (fecha desconocida)',
-        dataShort: 'Datos', charsShort: n => `${n} car.`,
-        statusShort: { ready: 'Listo', done: 'Listo', converting: 'Convirtiendo…', error: 'Error' },
-        modalTitle: 'Información y leyenda', modalLegend: 'Leyenda', modalDict: 'Datos del diccionario', modalTime: 'Tiempo de proceso', modalAbout: 'Acerca del proyecto', modalDownload: 'Ir a la página de descarga ↗'
-    },
-    ru: {
-        etym: 'Этимология', split: 'Чтение', aligned: 'Сопоставить', copy: 'Копировать', clear: 'Очистить',
-        showSpaces: 'Показать пробелы', hideSpaces: 'Скрыть пробелы', highlight: 'Выделение',
-        ready: 'Готово', converting: 'Преобразование…', done: 'Завершено', error: 'Ошибка',
-        chars: 'символов', placeholder: 'Введите или вставьте корейский текст…',
-        empty: 'Здесь появится смешанный корейско-ханчовый текст.',
-        dictionary: 'Словарь', search: 'Поиск', searchPlaceholder: 'Поиск в словаре…',
-        searchWord: 'Слово', searchOrigin: 'Источник', searchId: 'ID',
-        word: 'Слово', origin: 'Источник', processing: 'Время обработки',
-        definitions: 'Значения', examples: 'Примеры', candidates: 'Варианты',
-        details: 'Исходные данные', copied: 'Скопировано', selected: 'Выбрано',
-        originalText: 'Исходный текст', mixedText: 'Смешанное письмо',
-        legendConverted: 'Оранжевый: надёжное преобразование', legendAmbiguous: 'Синий: неоднозначно, выберите вариант',
-        jsonData: 'Данные словаря JSON',
-        noTranslationNotice: '(Перевод на русский отсутствует, показан оригинал на корейском)',
-        dateUpdated: d => `Данные словаря JSON обновлено ${d}`,
-        dateUnknown: 'Данные словаря JSON (дата неизвестна)',
-        dataShort: 'Данные', charsShort: n => `${n} симв.`,
-        statusShort: { ready: 'Готов', done: 'Готово', converting: 'Конвертация…', error: 'Ошибка' },
-        modalTitle: 'Информация и обозначения', modalLegend: 'Обозначения', modalDict: 'Данные словаря', modalTime: 'Время обработки', modalAbout: 'О проекте', modalDownload: 'Перейти на страницу загрузки ↗'
-    },
-    vi: {
-        etym: 'Từ nguyên', split: 'Phiên âm', aligned: 'Đối chiếu', copy: 'Sao chép', clear: 'Xóa',
-        showSpaces: 'Hiện khoảng trắng', hideSpaces: 'Ẩn khoảng trắng', highlight: 'Làm nổi bật',
-        ready: 'Sẵn sàng', converting: 'Đang chuyển đổi…', done: 'Hoàn tất', error: 'Lỗi',
-        chars: 'ký tự', placeholder: 'Nhập hoặc dán văn bản tiếng Hàn…',
-        empty: 'Kết quả hỗn hợp Hangul–Hanja sẽ xuất hiện tại đây.',
-        dictionary: 'Từ điển', search: 'Tìm kiếm', searchPlaceholder: 'Tìm trong từ điển…',
-        searchWord: 'Mục từ', searchOrigin: 'Từ nguyên', searchId: 'ID',
-        word: 'Từ', origin: 'Từ nguyên', processing: 'Thời gian xử lý',
-        definitions: 'Định nghĩa', examples: 'Ví dụ', candidates: 'Ứng viên',
-        details: 'Xem dữ liệu gốc', copied: 'Đã sao chép', selected: 'Đã chọn',
-        originalText: 'Nguyên văn', mixedText: 'Văn bản hỗn hợp',
-        legendConverted: 'Cam: chuyển đổi đáng tin cậy', legendAmbiguous: 'Xanh: còn mơ hồ, cần chọn ứng viên',
-        jsonData: 'Dữ liệu từ điển JSON',
-        noTranslationNotice: '(Chưa có bản dịch tiếng Việt, hiển thị nguyên văn tiếng Hàn)',
-        dateUpdated: d => `Dữ liệu từ điển JSON cập nhật ${d}`,
-        dateUnknown: 'Dữ liệu từ điển JSON (không rõ ngày)',
-        dataShort: 'Dữ liệu', charsShort: n => `${n} ký tự`,
-        statusShort: { ready: 'Sẵn sàng', done: 'Xong', converting: 'Đang chuyển…', error: 'Lỗi' },
-        modalTitle: 'Thông tin và chú giải', modalLegend: 'Chú giải', modalDict: 'Dữ liệu từ điển', modalTime: 'Thời gian xử lý', modalAbout: 'Về dự án', modalDownload: 'Đến trang tải xuống ↗'
-    },
-    mn: {
-        etym: 'Үгийн гарал', split: 'Дуудлага', aligned: 'Зэрэгцүүлэх', copy: 'Хуулах', clear: 'Арилгах',
-        showSpaces: 'Зайг харуулах', hideSpaces: 'Зайг нуух', highlight: 'Тодруулах',
-        ready: 'Бэлэн', converting: 'Хөрвүүлж байна…', done: 'Дууссан', error: 'Алдаа гарлаа',
-        chars: 'тэмдэгт', placeholder: 'Солонгос эх бичвэр оруулах эсвэл буулгах…',
-        empty: 'Ханз-солонгос холимог бичвэрийн үр дүн энд гарна.',
-        dictionary: 'Толь бичиг', search: 'Хайх', searchPlaceholder: 'Толиос хайх…',
-        searchWord: 'Толгой үг', searchOrigin: 'Үгийн гарвал', searchId: 'ID',
-        word: 'Үг', origin: 'Үгийн гарвал', processing: 'Боловсруулсан хугацаа',
-        definitions: 'Тайлбар', examples: 'Жишээ', candidates: 'Сонголтууд',
-        details: 'Эх өгөгдлийг бүрэн харах', copied: 'Хуулагдлаа', selected: 'Сонгогдсон',
-        originalText: 'Эх бичвэр', mixedText: 'Холимог бичиг',
-        legendConverted: 'Улбар шар: найдвартай хөрвүүлэгдсэн', legendAmbiguous: 'Цэнхэр: эргэлзээтэй, сонголт шаардлагатай',
-        jsonData: 'JSON толь бичгийн өгөгдөл',
-        noTranslationNotice: '(Монгол орчуулга байхгүй тул солонгос эх бичвэрийг харуулж байна)',
-        dateUpdated: d => `JSON толь бичгийн өгөгдөл шинэчлэгдсэн ${d}`,
-        dateUnknown: 'JSON толь бичгийн өгөгдөл (огноо тодорхойгүй)',
-        dataShort: 'Өгөгдөл', charsShort: n => `${n} тэмдэгт`,
-        statusShort: { ready: 'Бэлэн', done: 'Дууссан', converting: 'Хөрвүүлж байна…', error: 'Алдаа' },
-        modalTitle: 'Мэдээлэл ба тайлбар', modalLegend: 'Тайлбар', modalDict: 'Толь бичгийн өгөгдөл', modalTime: 'Боловсруулсан хугацаа', modalAbout: 'Төслийн тухай', modalDownload: 'Татаж авах хуудас руу очих ↗'
-    },
-    ar: {
-        etym: 'أصل الكلمة', split: 'النطق', aligned: 'محاذاة', copy: 'نسخ', clear: 'مسح',
-        showSpaces: 'إظهار المسافات', hideSpaces: 'إخفاء المسافات', highlight: 'تمييز',
-        ready: 'جاهز', converting: 'جارٍ التحويل…', done: 'اكتمل التحويل', error: 'فشل التحويل',
-        chars: 'حرف', placeholder: 'أدخل أو الصق النص الكوري هنا…',
-        empty: 'ستظهر نتيجة النص المختلط بين الهانجا والهانغول هنا.',
-        dictionary: 'القاموس', search: 'بحث', searchPlaceholder: 'بحث في القاموس…',
-        searchWord: 'المدخل', searchOrigin: 'الأصل', searchId: 'ID',
-        word: 'كلمة', origin: 'الأصل', processing: 'وقت المعالجة',
-        definitions: 'التعريفات', examples: 'أمثلة', candidates: 'الخيارات',
-        details: 'عرض البيانات المصدرية الكاملة', copied: 'تم النسخ', selected: 'تم التحديد',
-        originalText: 'النص الأصلي', mixedText: 'النص المختلط',
-        legendConverted: 'برتقالي: تحويل موثوق', legendAmbiguous: 'أزرق: ملتبس، يتطلب اختيار مرشح',
-        jsonData: 'بيانات القاموس بتنسيق JSON',
-        noTranslationNotice: '(لا توجد ترجمة عربية متاحة، يتم عرض الأصل الكوري)',
-        dateUpdated: d => `بيانات القاموس بتنسيق JSON تم التحديث في ${d}`,
-        dateUnknown: 'بيانات القاموس بتنسيق JSON (تاريخ غير معروف)',
-        dataShort: 'بيانات', charsShort: n => `${n} حرف`,
-        statusShort: { ready: 'جاهز', done: 'اكتمل', converting: 'جارٍ التحويل…', error: 'خطأ' },
-        modalTitle: 'المعلومات والدليل', modalLegend: 'دليل الألوان', modalDict: 'بيانات القاموس', modalTime: 'وقت المعالجة', modalAbout: 'حول المشروع', modalDownload: 'الانتقال إلى صفحة التنزيل ↗'
-    },
-    th: {
-        etym: 'รากศัพท์', split: 'คำอ่าน', aligned: 'เทียบเคียง', copy: 'คัดลอก', clear: 'ล้าง',
-        showSpaces: 'แสดงช่องว่าง', hideSpaces: 'ซ่อนช่องว่าง', highlight: 'ไฮไลต์',
-        ready: 'พร้อม', converting: 'กำลังแปลง…', done: 'แปลงเสร็จสิ้น', error: 'เกิดข้อผิดพลาด',
-        chars: 'ตัวอักษร', placeholder: 'พิมพ์หรือวางข้อความภาษาเกาหลี…',
-        empty: 'ผลลัพธ์ตัวอักษรผสมฮันจา-ฮันกึลจะปรากฏที่นี่',
-        dictionary: 'พจนานุกรม', search: 'ค้นหา', searchPlaceholder: 'ค้นหาในพจนานุกรม…',
-        searchWord: 'คำศัพท์', searchOrigin: 'รากศัพท์เดิม', searchId: 'ID',
-        word: 'คำศัพท์', origin: 'รากศัพท์เดิม', processing: 'เวลาประมวลผล',
-        definitions: 'ความหมาย', examples: 'ตัวอย่าง', candidates: 'ตัวเลือกคำ',
-        details: 'ดูข้อมูลต้นฉบับทั้งหมด', copied: 'คัดลอกแล้ว', selected: 'เลือกแล้ว',
-        originalText: 'ข้อความต้นฉบับ', mixedText: 'อักษรผสม',
-        legendConverted: 'สีส้ม: แปลงได้อย่างแม่นยำ', legendAmbiguous: 'สีฟ้า: มีความกำกวม โปรดเลือกตัวเลือก',
-        jsonData: 'ข้อมูลพจนานุกรม JSON',
-        noTranslationNotice: '(ไม่มีคำแปลภาษาไทย แสดงข้อความภาษาเกาหลีต้นฉบับ)',
-        dateUpdated: d => `ข้อมูลพจนานุกรม JSON อัปเดตเมื่อ ${d}`,
-        dateUnknown: 'ข้อมูลพจนานุกรม JSON (ไม่ระบุวันที่)',
-        dataShort: 'ข้อมูล', charsShort: n => `${n} ตัว`,
-        statusShort: { ready: 'พร้อม', done: 'เสร็จสิ้น', converting: 'กำลังแปลง…', error: 'ผิดพลาด' },
-        modalTitle: 'ข้อมูลและคำอธิบาย', modalLegend: 'คำอธิบายสัญลักษณ์', modalDict: 'ข้อมูลพจนานุกรม', modalTime: 'เวลาประมวลผล', modalAbout: 'เกี่ยวกับโครงการ', modalDownload: 'ไปยังหน้าดาวน์โหลด ↗'
-    },
-    id: {
-        etym: 'Etimologi', split: 'Pelafalan', aligned: 'Sejajar', copy: 'Salin', clear: 'Hapus',
-        showSpaces: 'Tampilkan spasi', hideSpaces: 'Sembunyikan spasi', highlight: 'Sorotan',
-        ready: 'Siap', converting: 'Mengonversi…', done: 'Selesai', error: 'Gagal',
-        chars: 'karakter', placeholder: 'Masukkan atau tempel teks Korea…',
-        empty: 'Hasil tulisan campuran Hangul–Hanja akan muncul di sini.',
-        dictionary: 'Kamus', search: 'Cari', searchPlaceholder: 'Cari di kamus…',
-        searchWord: 'Entri kata', searchOrigin: 'Asal kata', searchId: 'ID',
-        word: 'Kata', origin: 'Asal kata', processing: 'Waktu pemrosesan',
-        definitions: 'Definisi', examples: 'Contoh', candidates: 'Kandidat',
-        details: 'Lihat data sumber lengkap', copied: 'Tersalin', selected: 'Terpilih',
-        originalText: 'Teks asli', mixedText: 'Tulisan campuran',
-        legendConverted: 'Oranye: konversi andal', legendAmbiguous: 'Biru: ambigu, pilih salah satu',
-        jsonData: 'Data kamus JSON',
-        noTranslationNotice: '(Terjemahan bahasa Indonesia belum tersedia, menampilkan teks asli Korea)',
-        dateUpdated: d => `Data kamus JSON diperbarui ${d}`,
-        dateUnknown: 'Data kamus JSON (tanggal tidak diketahui)',
-        dataShort: 'Data', charsShort: n => `${n} kar.`,
-        statusShort: { ready: 'Siap', done: 'Selesai', converting: 'Mengonversi…', error: 'Gagal' },
-        modalTitle: 'Informasi & Legenda', modalLegend: 'Legenda', modalDict: 'Data Kamus', modalTime: 'Waktu Pemrosesan', modalAbout: 'Tentang Proyek', modalDownload: 'Buka halaman unduh ↗'
+        modalTitle: 'Information & Legend', modalLegend: 'Legend', modalDict: 'Dictionary Data', modalTime: 'Processing Time', modalAbout: 'About Project', modalDownload: 'Go to National Institute of Korean Language download ↗',
+        audioError: 'Could not play audio', copyEmpty: 'No text to copy', copyFailed: 'Copy failed',
+        prevPage: 'Prev', nextPage: 'Next',
+        copyPlain: 'Shown text', copyParen: 'Hanja(Hangul)', copyRuby: 'Ruby HTML',
+        relationsTitle: 'Related'
     }
 };
 
@@ -294,47 +121,39 @@ const DICTIONARY_LANGUAGE = {
 const MESSAGES = {
     zh: { loading: '加载中…', searching: '搜索中…', searchFailed: '搜索失败', noResults: '没有搜索结果', results: '搜索结果', reference: '参考', guide: '点击正文中的词语，或使用上方搜索框查询词典。', koreanDefinition: '韩语释义', koreanExamples: '韩语例句' },
     ko: { loading: '불러오는 중…', searching: '검색 중…', searchFailed: '검색 실패', noResults: '검색 결과가 없습니다', results: '검색 결과', reference: '참고', guide: '본문의 단어를 클릭하거나 위 검색창에서 사전을 검색하세요.', koreanDefinition: '한국어 뜻풀이', koreanExamples: '한국어 용례' },
-    en: { loading: 'Loading…', searching: 'Searching…', searchFailed: 'Search failed', noResults: 'No results', results: 'Search results', reference: 'Note', guide: 'Click a word in the text or search the dictionary above.', koreanDefinition: 'Korean definition', koreanExamples: 'Korean examples' },
-    ja: { loading: '読み込み中…', searching: '検索中…', searchFailed: '検索失敗', noResults: '検索結果がありません', results: '検索結果', reference: '参考', guide: '本文の語をクリックするか、上の欄で辞書を検索してください。', koreanDefinition: '韓国語の語義', koreanExamples: '韓国語の用例' },
-    fr: { loading: 'Chargement…', searching: 'Recherche…', searchFailed: 'Échec de la recherche', noResults: 'Aucun résultat', results: 'Résultats', reference: 'Note', guide: 'Cliquez sur un mot du texte ou recherchez-le ci-dessus.', koreanDefinition: 'Définition coréenne', koreanExamples: 'Exemples coréens' },
-    es: { loading: 'Cargando…', searching: 'Buscando…', searchFailed: 'Error de búsqueda', noResults: 'Sin resultados', results: 'Resultados', reference: 'Nota', guide: 'Pulse una palabra del texto o búsquela arriba.', koreanDefinition: 'Definición coreana', koreanExamples: 'Ejemplos coreanos' },
-    ru: { loading: 'Загрузка…', searching: 'Поиск…', searchFailed: 'Ошибка поиска', noResults: 'Нет результатов', results: 'Результаты', reference: 'Примечание', guide: 'Нажмите слово в тексте или найдите его выше.', koreanDefinition: 'Определение на корейском', koreanExamples: 'Корейские примеры' },
-    vi: { loading: 'Đang tải…', searching: 'Đang tìm…', searchFailed: 'Tìm kiếm thất bại', noResults: 'Không có kết quả', results: 'Kết quả', reference: 'Ghi chú', guide: 'Nhấp vào một từ trong văn bản hoặc tìm kiếm ở trên.', koreanDefinition: 'Định nghĩa tiếng Hàn', koreanExamples: 'Ví dụ tiếng Hàn' },
-    mn: { loading: 'Ачаалж байна…', searching: 'Хайж байна…', searchFailed: 'Хайлт амжилтгүй', noResults: 'Илэрц олдсонгүй', results: 'Хайлтын үр дүн', reference: 'Тэмдэглэл', guide: 'Эх бичвэр дэх үгийг товших эсвэл дээрх талбараас толь бичгээс хайна уу.', koreanDefinition: 'Солонгос тайлбар', koreanExamples: 'Солонгос жишээ' },
-    ar: { loading: 'جارٍ التحميل…', searching: 'جارٍ البحث…', searchFailed: 'فشل البحث', noResults: 'لا توجد نتائج', results: 'نتائج البحث', reference: 'ملاحظة', guide: 'انقر فوق كلمة في النص أو ابحث في القاموس أعلاه.', koreanDefinition: 'التعريف الكوري', koreanExamples: 'أمثلة كورية' },
-    th: { loading: 'กำลังโหลด…', searching: 'กำลังค้นหา…', searchFailed: 'การค้นหาล้มเหลว', noResults: 'ไม่พบผลลัพธ์', results: 'ผลการค้นหา', reference: 'หมายเหตุ', guide: 'คลิกที่คำในข้อความหรือค้นหาในช่องค้นหาด้านบน', koreanDefinition: 'คำจำกัดความภาษาเกาหลี', koreanExamples: 'ตัวอย่างภาษาเกาหลี' },
-    id: { loading: 'Memuat…', searching: 'Mencari…', searchFailed: 'Pencarian gagal', noResults: 'Tidak ada hasil', results: 'Hasil pencarian', reference: 'Catatan', guide: 'Klik kata dalam teks atau cari kamus di atas.', koreanDefinition: 'Definisi bahasa Korea', koreanExamples: 'Contoh bahasa Korea' }
+    en: { loading: 'Loading…', searching: 'Searching…', searchFailed: 'Search failed', noResults: 'No results', results: 'Search results', reference: 'Note', guide: 'Click a word in the text or search the dictionary above.', koreanDefinition: 'Korean definition', koreanExamples: 'Korean examples' }
 };
 
 const EXAMPLE_LABELS = {
     zh: { phrase: '短语', sentence: '例句', dialogue: '对话' },
     ko: { phrase: '구', sentence: '문장', dialogue: '대화' },
-    en: { phrase: 'Phrases', sentence: 'Sentences', dialogue: 'Dialogue' },
-    ja: { phrase: '句', sentence: '例文', dialogue: '対話' },
-    fr: { phrase: 'Locutions', sentence: 'Phrases', dialogue: 'Dialogue' },
-    es: { phrase: 'Frases breves', sentence: 'Ejemplos', dialogue: 'Diálogo' },
-    ru: { phrase: 'Сочетания', sentence: 'Примеры', dialogue: 'Диалог' },
-    vi: { phrase: 'Cụm từ', sentence: 'Câu ví dụ', dialogue: 'Hội thoại' },
-    mn: { phrase: 'Хэллэг', sentence: 'Жишээ өгүүлбэр', dialogue: 'Харилцан яриа' },
-    ar: { phrase: 'عبارات', sentence: 'جمل توضيحية', dialogue: 'حوار' },
-    th: { phrase: 'วลี', sentence: 'ประโยคตัวอย่าง', dialogue: 'บทสนทนา' },
-    id: { phrase: 'Frasa', sentence: 'Kalimat contoh', dialogue: 'Percakapan' }
+    en: { phrase: 'Phrases', sentence: 'Sentences', dialogue: 'Dialogue' }
 };
 
 const META_LABELS = {
     zh: { id: '词条 ID', unit: '词汇类型', semantic: '语义分类', subject: '主题分类', word: '单词' },
     ko: { id: '표제어 ID', unit: '어휘 유형', semantic: '의미 범주', subject: '주제 분류', word: '단어' },
-    en: { id: 'Entry ID', unit: 'Lexical type', semantic: 'Semantic category', subject: 'Subject category', word: 'Word' },
-    ja: { id: '項目 ID', unit: '語彙タイプ', semantic: '意味分類', subject: '主題分類', word: '単語' },
-    fr: { id: 'ID de l’entrée', unit: 'Type lexical', semantic: 'Catégorie sémantique', subject: 'Catégorie thématique', word: 'Mot' },
-    es: { id: 'ID de entrada', unit: 'Tipo léxico', semantic: 'Categoría semántica', subject: 'Categoría temática', word: 'Palabra' },
-    ru: { id: 'ID статьи', unit: 'Тип лексики', semantic: 'Семантическая категория', subject: 'Тематическая категория', word: 'Слово' },
-    vi: { id: 'ID mục từ', unit: 'Loại từ vựng', semantic: 'Phân loại ngữ nghĩa', subject: 'Phân loại chủ đề', word: 'Từ' },
-    mn: { id: 'Бичлэгийн ID', unit: 'Үгийн төрөл', semantic: 'Утгын ангилал', subject: 'Сэдвийн ангилал', word: 'Үг' },
-    ar: { id: 'معرّف المدخل', unit: 'النوع المعجمي', semantic: 'التصنيف الدلالي', subject: 'تصنيف الموضوع', word: 'كلمة' },
-    th: { id: 'รหัสรายการ', unit: 'ประเภทคำศัพท์', semantic: 'หมวดความหมาย', subject: 'หมวดหัวข้อ', word: 'คำ' },
-    id: { id: 'ID entri', unit: 'Jenis leksikal', semantic: 'Kategori semantik', subject: 'Kategori subjek', word: 'Kata' }
+    en: { id: 'Entry ID', unit: 'Lexical type', semantic: 'Semantic category', subject: 'Subject category', word: 'Word' }
 };
+
+const uiLocaleInflight = new Map();
+function ensureUiLocale(lang) {
+    if (!lang || UI[lang]) return Promise.resolve();
+    if (uiLocaleInflight.has(lang)) return uiLocaleInflight.get(lang);
+    const p = fetch(`/static/i18n/ui-${encodeURIComponent(lang)}.json`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(bundle => {
+            if (!bundle || typeof bundle !== 'object') return;
+            if (bundle.UI) UI[lang] = bundle.UI;
+            if (bundle.MESSAGES) MESSAGES[lang] = bundle.MESSAGES;
+            if (bundle.EXAMPLE_LABELS) EXAMPLE_LABELS[lang] = bundle.EXAMPLE_LABELS;
+            if (bundle.META_LABELS) META_LABELS[lang] = bundle.META_LABELS;
+        })
+        .catch(() => undefined)
+        .finally(() => { uiLocaleInflight.delete(lang); });
+    uiLocaleInflight.set(lang, p);
+    return p;
+}
 
 const t = key => (UI[state.language] || UI.zh)[key] ?? UI.zh[key] ?? '';
 const m = key => (MESSAGES[state.language] || MESSAGES.zh)[key] ?? MESSAGES.zh[key] ?? '';
@@ -375,6 +194,7 @@ const btnSearch = document.getElementById('btn-search');
 const inputSearch = document.getElementById('search-input');
 const selectSearch = document.getElementById('search-type');
 const selectLanguage = document.getElementById('language-select');
+const selectCopyFormat = document.getElementById('copy-format');
 
 function updateLayoutButton() {
     btnLayout.querySelectorAll('.mode-option').forEach(el => {
@@ -442,8 +262,8 @@ function updateFooterStats() {
     const statusText = state.conversionError;
 
     if (isMobile) {
-        const compactChars = (UI[lang] || UI.zh).charsShort || UI.zh.charsShort || (n => `${n}字`);
-        elCharCount.textContent = typeof compactChars === 'function' ? compactChars(len) : `${len} ${compactChars}`;
+        const compactChars = (UI[lang] || UI.zh).charsShort || UI.zh.charsShort || '{n}字';
+        elCharCount.textContent = typeof compactChars === 'function' ? compactChars(len) : String(compactChars).replace('{n}', len);
 
         const compactStatus = (UI[lang] || UI.zh).statusShort || UI.zh.statusShort || {};
         elStatus.textContent = statusText || compactStatus[statusKey] || t(statusKey);
@@ -546,6 +366,12 @@ function closeInfoModal() {
 }
 
 function applyLanguage() {
+    if (!UI[state.language]) {
+        const targetLang = state.language;
+        ensureUiLocale(targetLang).then(() => {
+            if (state.language === targetLang && UI[targetLang]) applyLanguage();
+        });
+    }
     document.documentElement.lang = state.language;
     document.title = '汉谚混写·국한문혼용체';
     selectLanguage.value = state.language;
@@ -553,6 +379,11 @@ function applyLanguage() {
     btnEtym.textContent = t('etym');
     updateLayoutButton();
     btnCopy.textContent = t('copy');
+    if (selectCopyFormat && selectCopyFormat.options.length >= 3) {
+        selectCopyFormat.options[0].textContent = t('copyPlain');
+        selectCopyFormat.options[1].textContent = t('copyParen');
+        selectCopyFormat.options[2].textContent = t('copyRuby');
+    }
     btnClear.textContent = t('clear');
     btnShowSpaces.textContent = state.showSpaces ? t('hideSpaces') : t('showSpaces');
     updateHighlightState();
@@ -607,12 +438,9 @@ window.addEventListener('popstate', () => {
     applyLanguage();
 });
 
-const escapeHTML = (str) => {
-    if (!str) return '';
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-};
+const escapeHTML = str => String(str ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[ch]);
 
 // Event Listeners
 elInput.addEventListener('input', handleInput);
@@ -640,6 +468,7 @@ btnEtym.addEventListener('click', () => {
 btnLayout.addEventListener('click', () => {
     const modes = ['aligned', 'mixed', 'original'];
     state.layoutMode = modes[(modes.indexOf(state.layoutMode) + 1) % modes.length];
+    try { localStorage.setItem('ui-layout', state.layoutMode); } catch (_) {}
     updateLayoutButton();
     renderResult();
 });
@@ -647,9 +476,16 @@ btnLayout.addEventListener('click', () => {
 // Space button: ONLY toggles text, NO class active, NO color change
 btnShowSpaces.addEventListener('click', () => {
     state.showSpaces = !state.showSpaces;
+    try { localStorage.setItem('ui-spaces', String(state.showSpaces)); } catch (_) {}
     btnShowSpaces.textContent = state.showSpaces ? t('hideSpaces') : t('showSpaces');
     renderResult();
 });
+
+if (selectCopyFormat) {
+    selectCopyFormat.addEventListener('change', () => {
+        state.copyFormat = selectCopyFormat.value;
+    });
+}
 
 btnHighlight.addEventListener('click', () => {
     state.showHighlight = !state.showHighlight;
@@ -668,6 +504,8 @@ btnClear.addEventListener('click', () => {
     sidebarGate.cancel();
     rawGate.cancel();
     state.sidebarSegment = null;
+    if (state.userChoices) state.userChoices.clear();
+    try { localStorage.removeItem('ui-draft-text'); } catch (_) {}
     if (state.sidebarEntry && !state.sidebarClosed) renderSidebar();
     elInput.value = '';
     state.inputText = '';
@@ -722,30 +560,39 @@ function isPunctuationSegment(seg) {
     return /^\p{P}+$/u.test(orig);
 }
 
-// Event Delegation for hover and click on segments
+// Event Delegation for hover, click, and keyboard activation on segments
+let hoveredSegmentEl = null;
 elResult.addEventListener('mouseover', (e) => {
     const segEl = e.target.closest('[data-segment-id]');
-    if (!segEl) return;
+    if (!segEl || segEl === hoveredSegmentEl) return;
     const segId = parseInt(segEl.dataset.segmentId, 10);
-    const seg = state.segments.find(s => s.segment_id === segId);
+    const seg = state.segments[segId];
     if (!seg || isPunctuationSegment(seg)) return;
-    highlightSegments(segId, true);
+    if (hoveredSegmentEl) hoveredSegmentEl.classList.remove('seg-hover');
+    hoveredSegmentEl = segEl;
+    segEl.classList.add('seg-hover');
 });
 
 elResult.addEventListener('mouseout', (e) => {
     const segEl = e.target.closest('[data-segment-id]');
+    if (!segEl || segEl.contains(e.relatedTarget)) return;
+    segEl.classList.remove('seg-hover');
+    if (hoveredSegmentEl === segEl) hoveredSegmentEl = null;
+});
+
+elResult.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const segEl = e.target.closest('[data-segment-id]');
     if (!segEl) return;
-    const segId = parseInt(segEl.dataset.segmentId, 10);
-    const seg = state.segments.find(s => s.segment_id === segId);
-    if (!seg || isPunctuationSegment(seg)) return;
-    highlightSegments(segId, false);
+    e.preventDefault();
+    segEl.click();
 });
 
 elResult.addEventListener('click', (e) => {
     const segEl = e.target.closest('[data-segment-id]');
     if (!segEl) return;
     const segId = parseInt(segEl.dataset.segmentId, 10);
-    const seg = state.segments.find(s => s.segment_id === segId);
+    const seg = state.segments[segId] || state.segments.find(s => s.segment_id === segId);
     if (!seg || isPunctuationSegment(seg)) return;
 
     selectSegment(segId);
@@ -764,6 +611,10 @@ elResult.addEventListener('click', (e) => {
 // Input & Conversion
 function handleInput(e) {
     state.inputText = elInput.value;
+    try {
+        if (state.inputText) localStorage.setItem('ui-draft-text', state.inputText);
+        else localStorage.removeItem('ui-draft-text');
+    } catch (_) {}
     state.conversionError = null;
     state.isConverting = !state.isComposing && state.inputText.trim().length > 0;
     state.latestRequestId = `invalid-${++state.requestId}`;
@@ -773,6 +624,8 @@ function handleInput(e) {
     sidebarGate.cancel();
     rawGate.cancel();
     state.sidebarSegment = null;
+    if (state.userChoices) state.userChoices.clear();
+    try { localStorage.removeItem('ui-draft-text'); } catch (_) {}
     if (state.sidebarEntry && !state.sidebarClosed) renderSidebar();
     clearTimeout(state.debounceTimer);
 
@@ -804,6 +657,16 @@ async function convertText(text) {
         if (!request.isCurrent() || data.request_id !== state.latestRequestId) return;
 
         state.segments = data.segments || [];
+        if (state.userChoices && state.userChoices.size > 0) {
+            for (const seg of state.segments) {
+                const chosenId = state.userChoices.get(seg.original);
+                if (!chosenId || !seg.candidates) continue;
+                const cand = seg.candidates.find(c => c.entry_id === chosenId);
+                if (cand && 'replacement' in cand && 'is_reliable' in cand) {
+                    applyLocalCandidateToSegment(seg, cand);
+                }
+            }
+        }
         state.isConverting = false;
         const endTime = performance.now();
         state.lastProcessingMs = (endTime - startTime).toFixed(1);
@@ -859,14 +722,17 @@ async function searchDictionary(query, searchType = 'written_form', page = 1) {
     const request = sidebarGate.begin();
     rawGate.cancel();
     state.currentRequestedEntryId = null;
+    state.lastSearchQuery = query;
+    state.lastSearchType = searchType;
     openSidebar();
     try {
         elSidebarContent.textContent = m('searching');
         const i18nReady = (typeof window !== 'undefined' && window.categoryI18n && window.categoryI18n.ensure)
             ? window.categoryI18n.ensure(state.language)
             : Promise.resolve();
+        const langParam = state.language ? `&lang=${encodeURIComponent(state.language)}` : '';
         const [resp] = await Promise.all([
-            fetch(`/api/lookup?query=${encodeURIComponent(query)}&search_type=${encodeURIComponent(searchType)}&page=${page}&page_size=20`, { signal: request.signal }),
+            fetch(`/api/lookup?query=${encodeURIComponent(query)}&search_type=${encodeURIComponent(searchType)}&page=${page}&page_size=20${langParam}`, { signal: request.signal }),
             i18nReady,
         ]);
         if (!resp.ok) throw new Error('Search failed');
@@ -876,6 +742,7 @@ async function searchDictionary(query, searchType = 'written_form', page = 1) {
         state.sidebarEntry = null;
         state.sidebarSegment = null;
         renderSearchResults(data);
+        if (elSidebarContent) elSidebarContent.scrollTop = 0;
     } catch (error) {
         if (!request.isCurrent() || state.sidebarClosed || error.name === 'AbortError') return;
         state.lastSearchResults = null;
@@ -883,10 +750,46 @@ async function searchDictionary(query, searchType = 'written_form', page = 1) {
     }
 }
 
+function applyLocalCandidateToSegment(seg, candidate) {
+    const reliable = !!(candidate.is_reliable && candidate.replacement);
+    let display = seg.original;
+    if (reliable && candidate.replacement) {
+        const wf = candidate.written_form || '';
+        display = wf.endsWith('하다') && seg.original !== wf && seg.original.startsWith(wf.slice(0, -2))
+            ? candidate.replacement + seg.original.slice(candidate.replacement.length)
+            : candidate.replacement;
+    }
+    const raw = candidate.origin_raw || null;
+    const isHanja = raw ? /[\u3400-\u9fff]/u.test(raw) : false;
+    Object.assign(seg, {
+        display_text: display,
+        matched_entry_id: candidate.entry_id,
+        origin_raw: raw,
+        origin: raw ? { type: isHanja ? 'hanja' : 'loanword', language: isHanja ? 'Hanja' : null, raw, entry_id: candidate.entry_id } : null,
+        selection_reason: 'user_selected',
+        status: reliable ? 'converted' : 'ambiguous',
+    });
+}
+
 async function applyCandidateChoice(segmentId, candidateIndex) {
     const seg = state.segments.find(s => s.segment_id === segmentId);
     const candidate = seg && (seg.candidates || [])[candidateIndex];
     if (!candidate) return;
+    if ('replacement' in candidate && 'is_reliable' in candidate) {
+        selectionGate.cancel();
+        applyLocalCandidateToSegment(seg, candidate);
+        if (state.userChoices) state.userChoices.set(seg.original, candidate.entry_id);
+        for (const other of state.segments) {
+            if (other === seg || other.original !== seg.original || other.status !== 'ambiguous') continue;
+            const match = (other.candidates || []).find(c => c.entry_id === candidate.entry_id);
+            if (match && 'replacement' in match && 'is_reliable' in match) {
+                applyLocalCandidateToSegment(other, match);
+            }
+        }
+        renderResult();
+        if (!state.sidebarClosed && state.selectedSegmentId === segmentId) lookupEntry(candidate.entry_id, seg);
+        return;
+    }
     const request = selectionGate.begin();
     const revision = state.inputRevision;
     try {
@@ -936,6 +839,27 @@ async function loadRawEntry(button) {
 }
 
 elSidebarContent.addEventListener('click', event => {
+    const cand = event.target.closest('[data-candidate-seg]');
+    if (cand) {
+        const segId = Number(cand.dataset.candidateSeg);
+        const idx = Number(cand.dataset.candidateIdx);
+        if (Number.isInteger(segId) && Number.isInteger(idx)) applyCandidateChoice(segId, idx);
+        return;
+    }
+    const pageBtn = event.target.closest('[data-search-page]');
+    if (pageBtn) {
+        const page = Number(pageBtn.dataset.searchPage);
+        if (Number.isInteger(page) && page >= 1 && state.lastSearchQuery) {
+            searchDictionary(state.lastSearchQuery, state.lastSearchType || 'written_form', page);
+        }
+        return;
+    }
+    const searchWord = event.target.closest('[data-search-word]');
+    if (searchWord) {
+        const word = searchWord.dataset.searchWord;
+        if (word) searchDictionary(word, 'written_form');
+        return;
+    }
     const reference = event.target.closest('[data-entry-id]');
     if (reference) {
         const id = Number(reference.dataset.entryId);
@@ -950,6 +874,14 @@ elSidebarContent.addEventListener('click', event => {
     }
     const button = event.target.closest('[data-load-raw]');
     if (button) loadRawEntry(button);
+});
+
+elSidebarContent.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const target = event.target.closest('[data-candidate-seg], [data-entry-id], [data-search-word]');
+    if (!target || target.tagName === 'BUTTON') return;
+    event.preventDefault();
+    target.click();
 });
 
 // Rendering Functions
@@ -1109,7 +1041,7 @@ function renderSidebar(segmentData = null) {
             const isSelected = (segmentData.status === 'converted' || segmentData.selection_reason === 'user_selected') && segmentData.matched_entry_id === cand.entry_id;
             const candPOS = localizePOS(cand.part_of_speech);
             html += `
-            <div class="candidate-card ${isSelected ? 'active' : ''}" onclick="applyCandidateChoice(${segmentData.segment_id}, ${idx})">
+            <div class="candidate-card ${isSelected ? 'active' : ''}" tabindex="0" role="button" data-candidate-seg="${segmentData.segment_id}" data-candidate-idx="${idx}">
                 <div>
                     <span class="candidate-hanja">${safe(cand.replacement || cand.origin_raw || cand.written_form)}</span>
                     ${cand.origin_raw ? `<span style="margin-left:6px; color:var(--text-muted)">(${safe(cand.origin_raw)})</span>` : ''}
@@ -1205,6 +1137,20 @@ function renderSidebar(segmentData = null) {
                 html += `</div>`;
             }
 
+            if (sense.relations && sense.relations.length > 0) {
+                html += `<div class="sense-relations"><span class="relation-group-label">${safe(t('relationsTitle'))}:</span>`;
+                sense.relations.forEach(rel => {
+                    const relLabel = window.categoryI18n ? window.categoryI18n.localizeRelationType(rel.relation_type, state.language) : (rel.relation_type || '');
+                    const targetId = Number(rel.target_entry_id);
+                    const attr = Number.isSafeInteger(targetId) && targetId > 0
+                        ? `data-entry-id="${targetId}"`
+                        : `data-search-word="${safe(rel.target_lemma || '')}"`;
+                    const hom = rel.target_homonym_number && rel.target_homonym_number !== '0' ? `<sup>${safe(rel.target_homonym_number)}</sup>` : '';
+                    html += `<button type="button" class="relation-chip" ${attr}>${safe(rel.target_lemma || '')}${hom}<span class="relation-chip-type">(${safe(relLabel)})</span></button>`;
+                });
+                html += `</div>`;
+            }
+
             html += `</div>`;
         });
         html += `</div>`;
@@ -1217,7 +1163,7 @@ function renderSidebar(segmentData = null) {
         html += `<div style="display:flex; flex-wrap:wrap; gap:6px;">`;
         entry.related_forms.forEach(rf => {
             const relLocalized = window.categoryI18n ? window.categoryI18n.localizeRelationType(rf.relation_type, state.language) : rf.relation_type;
-            html += `<span style="background:#eee; padding:2px 8px; border-radius:4px; cursor:pointer;" onclick="searchDictionary('${safe(rf.written_form)}', 'written_form')">${safe(rf.written_form)} (${safe(relLocalized)})</span>`;
+            html += `<span style="background:#eee; padding:2px 8px; border-radius:4px; cursor:pointer;" tabindex="0" role="button" data-search-word="${safe(rf.written_form)}">${safe(rf.written_form)} (${safe(relLocalized)})</span>`;
         });
         html += `</div></div>`;
     }
@@ -1243,18 +1189,34 @@ function renderSearchResults(data) {
 
     data.results.forEach(res => {
         const posTrans = localizePOS(res.part_of_speech);
+        const previewText = state.language === 'ko'
+            ? (res.definition_preview || '')
+            : (res.translated_preview || res.translated_lemma || res.definition_preview || '');
         html += `
-            <div class="search-result-item" onclick="lookupEntry(${res.id})">
+            <div class="search-result-item" tabindex="0" role="button" data-entry-id="${res.id}">
                 <div style="font-size: 1.15rem; font-family:'Noto Serif KR', serif; font-weight:600; color: var(--primary);">
                     ${escapeHTML(res.written_form)}
                     ${res.homonym_number ? `<span class="homonym-badge">${res.homonym_number}</span>` : ''}
                     ${res.part_of_speech ? `<span class="pos-badge">${escapeHTML(posTrans)}</span>` : ''}
                 </div>
                 ${res.origin_raw ? `<div style="font-family: 'Noto Serif KR', serif; color:#e65100; font-size:0.95rem; margin-top:2px;">${escapeHTML(res.origin_raw)}</div>` : ''}
-                ${state.language === 'ko' ? `<div style="font-size:.85rem;color:var(--text-muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${DictionaryText.render(res.definition_preview || '')}</div>` : ''}
+                ${previewText ? `<div class="search-preview">${DictionaryText.render(previewText)}</div>` : ''}
             </div>
         `;
     });
+
+    const pageSize = data.page_size || 20;
+    const totalPages = Math.ceil((data.total || 0) / pageSize);
+    if (totalPages > 1) {
+        const page = data.page || 1;
+        html += `
+            <div class="search-pagination">
+                <button type="button" data-search-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>${escapeHTML(t('prevPage'))}</button>
+                <span>${page} / ${totalPages}</span>
+                <button type="button" data-search-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''}>${escapeHTML(t('nextPage'))}</button>
+            </div>
+        `;
+    }
 
     elSidebarContent.innerHTML = html;
 }
@@ -1265,33 +1227,26 @@ function playAudio(url) {
         const audio = new Audio(url);
         audio.play().catch(err => {
             console.warn('Audio playback failed:', err);
-            showToast('음원 링크를 재생할 수 없습니다');
+            showToast(t('audioError'));
         });
     } catch (e) {
-        showToast('오디오 재생을 지원하지 않습니다');
+        showToast(t('audioError'));
     }
 }
 
 // Highlight & Selection synchronization
-function highlightSegments(segmentId, active) {
-    const elements = document.querySelectorAll(`[data-segment-id="${segmentId}"]`);
-    elements.forEach(el => {
-        if (active) el.classList.add('seg-hover');
-        else el.classList.remove('seg-hover');
-    });
-}
-
+let selectedSegmentEl = null;
 function selectSegment(segmentId) {
-    if (state.selectedSegmentId !== null) {
-        document.querySelectorAll(`[data-segment-id="${state.selectedSegmentId}"]`)
-            .forEach(el => el.classList.remove('seg-selected'));
+    if (selectedSegmentEl) {
+        selectedSegmentEl.classList.remove('seg-selected');
+        selectedSegmentEl = null;
     }
 
     state.selectedSegmentId = segmentId;
 
     if (segmentId !== null) {
-        document.querySelectorAll(`[data-segment-id="${segmentId}"]`)
-            .forEach(el => el.classList.add('seg-selected'));
+        selectedSegmentEl = elResult.querySelector(`[data-segment-id="${segmentId}"]`);
+        if (selectedSegmentEl) selectedSegmentEl.classList.add('seg-selected');
     }
 }
 
@@ -1321,19 +1276,29 @@ function closeSidebar() {
 }
 
 function copyResult() {
+    const fmt = state.copyFormat || 'plain';
     const text = state.segments
-        .map(s => getSegmentDisplayText(s))
+        .map(s => {
+            const disp = getSegmentDisplayText(s);
+            if (fmt === 'paren' && disp !== s.original && s.status !== 'kept') {
+                return `${disp}(${s.original})`;
+            }
+            if (fmt === 'ruby' && disp !== s.original && s.status !== 'kept') {
+                return `<ruby>${escapeHTML(disp)}<rt>${escapeHTML(s.original)}</rt></ruby>`;
+            }
+            return disp;
+        })
         .join('');
 
     if (!text) {
-        showToast('복사할 텍스트가 없습니다');
+        showToast(t('copyEmpty'));
         return;
     }
 
     navigator.clipboard.writeText(text).then(() => {
         showToast(t('copied'));
-    }).catch(err => {
-        showToast('복사 실패');
+    }).catch(() => {
+        showToast(t('copyFailed'));
     });
 }
 
@@ -1361,13 +1326,15 @@ window.addEventListener('DOMContentLoaded', () => {
     LanguageRoutes.remember(state.language);
     applyLanguage();
     fetchDictVersion();
-    elInput.value = '나라의 말이 중국과 달라 문자와 서로 통하지 아니하므로';
+    let initialText = null;
+    try { initialText = localStorage.getItem('ui-draft-text'); } catch (_) {}
+    elInput.value = initialText !== null ? initialText : '나라의 말이 중국과 달라 문자와 서로 통하지 아니하므로';
     state.inputText = elInput.value;
     state.segments = [];
     state.lastProcessingMs = null;
     state.conversionError = null;
-    state.isConverting = true;
+    state.isConverting = state.inputText.trim().length > 0;
     renderResult();
     updateFooterStats();
-    convertText(state.inputText);
+    if (state.isConverting) convertText(state.inputText);
 });

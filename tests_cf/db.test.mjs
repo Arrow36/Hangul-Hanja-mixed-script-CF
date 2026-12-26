@@ -22,23 +22,25 @@ function createMockDb(handler) {
   };
 }
 
-test('search executes count and paginated query in a single D1 batch', async () => {
+test('search executes count and paginated query with translated preview in a single D1 batch', async () => {
   const db = createMockDb((sql, params) => {
     if (sql.includes('SELECT count(*)')) return [{ n: 12 }];
     if (sql.includes('FROM entries WHERE')) {
-      assert.equal(params[0], '경제');
-      return [{ id: 1, target_code: 100, written_form: '경제', homonym_number: 1, part_of_speech: '명사', origin_raw: '經濟', vocabulary_level: '초급', definition_preview: '재화...' }];
+      assert.equal(params[0], '중국어');
+      assert.equal(params[1], '중국어');
+      assert.equal(params[2], '경제');
+      return [{ id: 1, target_code: 100, written_form: '경제', homonym_number: 1, part_of_speech: '명사', origin_raw: '經濟', vocabulary_level: '초급', definition_preview: '재화...', translated_lemma: '经济', translated_preview: '以最少费用获得最大效果的活动。' }];
     }
     return [];
   });
 
-  const res = await search(db, '경제', 'written_form', 2, 10);
+  const res = await search(db, '경제', 'written_form', 2, 10, 'zh');
   assert.equal(db.batchCalls, 1);
   assert.equal(res.total, 12);
   assert.equal(res.page, 2);
   assert.equal(res.page_size, 10);
   assert.equal(res.results.length, 1);
-  assert.equal(res.results[0].written_form, '경제');
+  assert.equal(res.results[0].translated_lemma, '经济');
 });
 
 test('entryDetail fetches entry and all nested children in 1 batch when matched by id', async () => {
@@ -52,8 +54,7 @@ test('entryDetail fetches entry and all nested children in 1 batch when matched 
     }
     if (sql.includes('FROM equivalents')) return [{ id: 20, sense_id: 10, language: '중국어', lemma: '密着' }];
     if (sql.includes('FROM sense_examples')) return [{ id: 30, sense_id: 10, example: '예문' }];
-    if (sql.includes('FROM sense_relations')) return [{ id: 40, sense_id: 10, relation_type: '반의어', target_lemma: '분리' }];
-    if (sql.includes('FROM multimedia')) return [{ id: 50, sense_id: 10, url: 'https://example.com/a.jpg' }];
+    if (sql.includes('FROM sense_relations')) return [{ id: 40, sense_id: 10, relation_type: '반대말', target_entry_id: '100', target_lemma: '분리' }];
     if (sql.includes('FROM senses')) return [{ id: 10, entry_id: 85442, sense_number: '1', definition: 'def', syntactic_pattern: 'p1' }];
     if (sql.includes('FROM form_representations')) return [{ id: 70, word_form_id: 60, pronunciation: '밀착씨켜' }];
     if (sql.includes('FROM word_forms')) return [{ id: 60, entry_id: 85442, written_form: '밀착시켜' }];
@@ -73,7 +74,7 @@ test('entryDetail fetches entry and all nested children in 1 batch when matched 
   assert.equal(detail.senses[0].equivalents.length, 1);
   assert.equal(detail.senses[0].examples.length, 1);
   assert.equal(detail.senses[0].relations.length, 1);
-  assert.equal(detail.senses[0].multimedia.length, 1);
+  assert.deepEqual(detail.senses[0].multimedia, []);
   assert.equal(detail.word_forms[0].sub_forms.length, 1);
   assert.equal(detail.related_forms.length, 1);
 });
