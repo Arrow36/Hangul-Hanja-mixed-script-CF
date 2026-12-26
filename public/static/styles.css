@@ -278,6 +278,14 @@
             box-shadow: 0 0 0 3px rgba(216, 27, 96, 0.14);
         }
 
+        [data-segment-id]:focus:not(:focus-visible) {
+            outline: none;
+        }
+        [data-segment-id]:focus-visible {
+            outline: 2px solid var(--primary-light);
+            outline-offset: 1px;
+        }
+
         /* Aligned Layout */
         .align-container {
             display: flex;

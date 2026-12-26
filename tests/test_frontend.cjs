@@ -83,3 +83,61 @@ test('explicit /kr overrides saved language and navigation preserves URL details
     assert.equal(ctx.url,'/en?source=share#text');assert.match(ctx.document.cookie,/ui-language=en/);
     assert.match(ctx.document.cookie,/Secure/);
 });
+test('selectSegment clears previous selection after re-render and clearSelection resets state', () => {
+    const elements = [0, 1].map(id => {
+        const classes = new Set();
+        return {
+            dataset: { segmentId: String(id) },
+            classList: {
+                add: c => classes.add(c),
+                remove: c => classes.delete(c),
+                contains: c => classes.has(c),
+            },
+        };
+    });
+    const elResult = {
+        contains: () => false,
+        querySelectorAll(selector) {
+            if (selector === '.seg-selected') return elements.filter(el => el.classList.contains('seg-selected'));
+            const m = /\[data-segment-id="(\d+)"\]/.exec(selector);
+            return m ? elements.filter(el => el.dataset.segmentId === m[1]) : [];
+        },
+    };
+    const ctx = {
+        elResult,
+        elSidebar: { classList: { contains: () => false, remove() {} } },
+        window: { innerWidth: 1280 },
+        document: { activeElement: null },
+        selectionGate: { cancel() {} },
+        state: { selectedSegmentId: null, sidebarSegment: { segment_id: 0 }, sidebarClosed: false, sidebarEntry: { id: 1 }, sidebarOpen: true },
+        renderSidebar() { ctx.sidebarCleared = true; },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(app.slice(app.indexOf('function selectSegment('), app.indexOf('function openSidebar(')), ctx);
+
+    ctx.selectSegment(0);
+    assert.equal(elements[0].classList.contains('seg-selected'), true);
+    // Simulate renderResult() replacing DOM nodes while keeping seg 0's .seg-selected class
+    elements[0].classList.add('seg-selected');
+    ctx.selectSegment(1);
+    assert.equal(elements[0].classList.contains('seg-selected'), false);
+    assert.equal(elements[1].classList.contains('seg-selected'), true);
+
+    ctx.clearSelection();
+    assert.equal(ctx.state.selectedSegmentId, null);
+    assert.equal(elements[1].classList.contains('seg-selected'), false);
+    assert.equal(ctx.state.sidebarSegment, null);
+    assert.equal(ctx.sidebarCleared, true);
+});
+test('lookupEntry without segmentData and searchDictionary clear active text selection', async () => {
+    const h = harness();
+    const cleared = [];
+    h.ctx.selectSegment = id => cleared.push(id);
+    const entryReq = h.ctx.lookupEntry(99);
+    h.respond(0, { id: 99 });
+    await entryReq;
+    const searchReq = h.ctx.searchDictionary('경제');
+    h.respond(1, { query: '경제', total: 0, results: [] });
+    await searchReq;
+    assert.deepEqual(cleared, [null, null]);
+});

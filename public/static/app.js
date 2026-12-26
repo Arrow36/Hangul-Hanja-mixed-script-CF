@@ -488,8 +488,7 @@ btnClear.addEventListener('click', () => {
     sidebarGate.cancel();
     rawGate.cancel();
     state.sidebarSegment = null;
-    if (state.userChoices) state.userChoices.clear();
-    try { localStorage.removeItem('ui-draft-text'); } catch (_) {}
+    selectSegment(null);
     if (state.sidebarEntry && !state.sidebarClosed) renderSidebar();
     elInput.value = '';
     state.inputText = '';
@@ -519,8 +518,26 @@ document.addEventListener('keydown', (e) => {
         const modal = document.getElementById('info-modal');
         if (modal && modal.style.display !== 'none') {
             closeInfoModal();
+        } else if (state.selectedSegmentId !== null) {
+            clearSelection();
         }
     }
+});
+
+document.addEventListener('click', (e) => {
+    if (state.selectedSegmentId === null) return;
+    const sel = window.getSelection && window.getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().length > 0) return;
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    const segEl = target.closest('[data-segment-id]');
+    if (segEl && elResult.contains(segEl)) {
+        const segId = parseInt(segEl.dataset.segmentId, 10);
+        const seg = state.segments[segId] || state.segments.find(s => s.segment_id === segId);
+        if (seg && !isPunctuationSegment(seg)) return;
+    }
+    if (target.closest('#sidebar, #result-toolbar, header .controls, #info-modal, #btn-info-modal')) return;
+    clearSelection();
 });
 
 btnSearch.addEventListener('click', () => {
@@ -579,6 +596,12 @@ elResult.addEventListener('click', (e) => {
     const seg = state.segments[segId] || state.segments.find(s => s.segment_id === segId);
     if (!seg || isPunctuationSegment(seg)) return;
 
+    const sidebarVisible = !state.sidebarClosed && (window.innerWidth > 768 || elSidebar.classList.contains('open'));
+    if (state.selectedSegmentId === segId && sidebarVisible) {
+        clearSelection();
+        return;
+    }
+
     selectSegment(segId);
     openSidebar();
 
@@ -608,8 +631,7 @@ function handleInput(e) {
     sidebarGate.cancel();
     rawGate.cancel();
     state.sidebarSegment = null;
-    if (state.userChoices) state.userChoices.clear();
-    try { localStorage.removeItem('ui-draft-text'); } catch (_) {}
+    selectSegment(null);
     if (state.sidebarEntry && !state.sidebarClosed) renderSidebar();
     clearTimeout(state.debounceTimer);
 
@@ -679,6 +701,7 @@ async function lookupEntry(entryId, segmentData = null) {
     const request = sidebarGate.begin();
     rawGate.cancel();
     state.currentRequestedEntryId = entryId;
+    if (!segmentData && typeof selectSegment === 'function') selectSegment(null);
     openSidebar();
     try {
         elSidebarContent.textContent = m('loading');
@@ -708,6 +731,7 @@ async function searchDictionary(query, searchType = 'written_form', page = 1) {
     state.currentRequestedEntryId = null;
     state.lastSearchQuery = query;
     state.lastSearchType = searchType;
+    if (typeof selectSegment === 'function') selectSegment(null);
     openSidebar();
     try {
         elSidebarContent.textContent = m('searching');
@@ -901,6 +925,7 @@ function getSegmentClass(seg) {
 }
 
 function renderResult() {
+    hoveredSegmentEl = null;
     elResult.classList.toggle('highlight-off', !state.showHighlight);
 
     if (!state.segments || state.segments.length === 0) {
@@ -1219,18 +1244,29 @@ function playAudio(url) {
 }
 
 // Highlight & Selection synchronization
-let selectedSegmentEl = null;
 function selectSegment(segmentId) {
-    if (selectedSegmentEl) {
-        selectedSegmentEl.classList.remove('seg-selected');
-        selectedSegmentEl = null;
-    }
+    elResult.querySelectorAll('.seg-selected').forEach(el => el.classList.remove('seg-selected'));
 
     state.selectedSegmentId = segmentId;
 
     if (segmentId !== null) {
-        selectedSegmentEl = elResult.querySelector(`[data-segment-id="${segmentId}"]`);
-        if (selectedSegmentEl) selectedSegmentEl.classList.add('seg-selected');
+        elResult.querySelectorAll(`[data-segment-id="${segmentId}"]`).forEach(el => el.classList.add('seg-selected'));
+    }
+}
+
+function clearSelection() {
+    if (document.activeElement && elResult.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+    }
+    selectSegment(null);
+    selectionGate.cancel();
+    if (state.sidebarSegment !== null) {
+        state.sidebarSegment = null;
+        if (!state.sidebarClosed && state.sidebarEntry) renderSidebar(null);
+    }
+    if (window.innerWidth <= 768 && elSidebar.classList.contains('open')) {
+        elSidebar.classList.remove('open');
+        state.sidebarOpen = false;
     }
 }
 
