@@ -148,5 +148,8 @@ test('lookupEntry without segmentData and searchDictionary clear active text sel
     const searchReq = h.ctx.searchDictionary('경제');
     h.respond(1, { query: '경제', total: 0, results: [] });
     await searchReq;
+    const keepReq = h.ctx.searchDictionary('하늘', 'written_form', 1, true);
+    h.respond(2, { query: '하늘', total: 0, results: [] });
+    await keepReq;
     assert.deepEqual(cleared, [null, null]);
 });

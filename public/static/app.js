@@ -614,17 +614,13 @@ elResult.addEventListener('click', (e) => {
         lookupEntry(seg.candidates[0].entry_id, seg);
     } else {
         inputSearch.value = seg.original.trim();
-        searchDictionary(seg.original.trim(), 'written_form');
+        searchDictionary(seg.original.trim(), 'written_form', 1, true);
     }
 });
 
 // Input & Conversion
 function handleInput(e) {
     state.inputText = elInput.value;
-    try {
-        if (state.inputText) localStorage.setItem('ui-draft-text', state.inputText);
-        else localStorage.removeItem('ui-draft-text');
-    } catch (_) {}
     state.conversionError = null;
     state.isConverting = !state.isComposing && state.inputText.trim().length > 0;
     state.latestRequestId = `invalid-${++state.requestId}`;
@@ -728,13 +724,13 @@ async function lookupEntry(entryId, segmentData = null) {
     }
 }
 
-async function searchDictionary(query, searchType = 'written_form', page = 1) {
+async function searchDictionary(query, searchType = 'written_form', page = 1, keepSelection = false) {
     const request = sidebarGate.begin();
     rawGate.cancel();
     state.currentRequestedEntryId = null;
     state.lastSearchQuery = query;
     state.lastSearchType = searchType;
-    if (typeof selectSegment === 'function') selectSegment(null);
+    if (!keepSelection && typeof selectSegment === 'function') selectSegment(null);
     openSidebar();
     try {
         elSidebarContent.textContent = m('searching');
@@ -1348,15 +1344,14 @@ window.addEventListener('DOMContentLoaded', () => {
     LanguageRoutes.remember(state.language);
     applyLanguage();
     fetchDictVersion();
-    let initialText = null;
-    try { initialText = localStorage.getItem('ui-draft-text'); } catch (_) {}
-    elInput.value = initialText !== null ? initialText : '나라의 말이 중국과 달라 문자와 서로 통하지 아니하므로';
+    try { localStorage.removeItem('ui-draft-text'); } catch (_) {}
+    elInput.value = '나라의 말이 중국과 달라 문자와 서로 통하지 아니하므로';
     state.inputText = elInput.value;
     state.segments = [];
     state.lastProcessingMs = null;
     state.conversionError = null;
-    state.isConverting = state.inputText.trim().length > 0;
+    state.isConverting = true;
     renderResult();
     updateFooterStats();
-    if (state.isConverting) convertText(state.inputText);
+    convertText(state.inputText);
 });
