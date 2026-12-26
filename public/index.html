@@ -8,13 +8,12 @@
     <title>汉谚混写·국한문혼용체</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" id="google-fonts-css" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&display=swap" media="print">
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&display=swap"></noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700&display=swap">
     <link rel="preload" href="/static/kiwi-wasm.v0.24.0.wasm" as="fetch" crossorigin>
-    <link rel="modulepreload" href="/static/kiwi-worker.js">
-    <link rel="preload" href="/static/candidates.json.gz" as="fetch" crossorigin>
+    <link rel="modulepreload" href="/static/kiwi-worker.js?v=20ef5831">
+    <link rel="preload" href="/static/candidates.json.gz?v=a7f10aa0" as="fetch" crossorigin>
     <link rel="preload" href="/static/collocations.json" as="fetch" crossorigin>
-    <link rel="stylesheet" href="/static/styles.min.css">
+    <link rel="stylesheet" href="/static/styles.min.css?v=38a13fb8">
 </head>
 <body>
     <header>
@@ -47,14 +46,7 @@
             <div class="result-toolbar" id="result-toolbar">
                 <button id="btn-layout"><span class="mode-option active" data-mode="aligned">注音</span><span class="mode-separator">/</span><span class="mode-option" data-mode="mixed">汉谚混写</span><span class="mode-separator">/</span><span class="mode-option" data-mode="original">原文</span></button>
                 <button id="btn-etym">词源</button>
-                <div class="copy-group">
-                    <button id="btn-copy">复制</button>
-                    <select id="copy-format" class="copy-format" aria-label="复制格式">
-                        <option value="plain">当前文本</option>
-                        <option value="paren">漢字(한자)</option>
-                        <option value="ruby">Ruby 注音</option>
-                    </select>
-                </div>
+                <button id="btn-copy">复制</button>
                 <button id="btn-show-spaces">显示空格</button>
                 <button id="btn-highlight" class="active-on" aria-pressed="true">突出显示</button>
             </div>
@@ -143,8 +135,8 @@
 
     <div id="toast">已复制</div>
 
-    <script defer src="/static/languages.min.js"></script>
-    <script defer src="/static/client.js"></script>
-    <script defer src="/static/app.min.js"></script>
+    <script defer src="/static/languages.min.js?v=f47f7517"></script>
+    <script defer src="/static/client.js?v=f0a0dafb"></script>
+    <script defer src="/static/app.min.js?v=76a8ba54"></script>
 </body>
 </html>

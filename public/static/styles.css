@@ -332,8 +332,8 @@
 
         .align-result {
             font-size: 1.28rem;
-            font-family: 'Noto Serif KR', serif;
-            font-weight: 600;
+            font-family: 'Noto Serif KR', 'Batang', 'AppleMyungjo', 'Songti SC', 'SimSun', serif;
+            font-weight: 400;
         }
 
         .align-single {
@@ -1197,11 +1197,6 @@
             padding: 6px 4px !important;
         }
 
-.copy-group { display: inline-flex; align-items: stretch; gap: 2px; }
-.copy-format {
-    font-size: 0.78rem; padding: 0 4px; border: 1px solid var(--border-color);
-    border-radius: 6px; background: var(--card-bg); color: var(--text-color); cursor: pointer;
-}
 .sense-relations {
     display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
     margin-top: 8px; font-size: 0.82rem;

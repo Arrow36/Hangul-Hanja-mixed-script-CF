@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "prepare:assets": "python scripts/prepare_kiwi.py && python scripts/build_static_assets.py",
-    "build": "npm run prepare:assets && esbuild web/client.ts --bundle --minify --format=iife --outfile=public/static/client.js && esbuild web/kiwi-worker.ts --bundle --minify --format=esm --external:node:* --outfile=public/static/kiwi-worker.js && esbuild public/static/styles.css --minify --outfile=public/static/styles.min.css && esbuild public/static/languages.js --minify --outfile=public/static/languages.min.js && tsc --noEmit",
+    "build": "npm run prepare:assets && esbuild web/client.ts --bundle --minify --format=iife --outfile=public/static/client.js && esbuild web/kiwi-worker.ts --bundle --minify --format=esm --external:node:* --outfile=public/static/kiwi-worker.js && esbuild public/static/styles.css --minify --outfile=public/static/styles.min.css && esbuild public/static/languages.js --minify --outfile=public/static/languages.min.js && python scripts/stamp_index_hashes.py && tsc --noEmit",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "test": "esbuild web/converter.ts --bundle --platform=node --format=esm --outfile=tests_cf/converter.bundle.mjs && esbuild src/db.ts --bundle --platform=node --format=esm --outfile=tests_cf/db.bundle.mjs && node --test tests_cf/*.test.mjs && node --test tests/test_frontend.cjs",

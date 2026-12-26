@@ -13,7 +13,6 @@ const state = {
     showSpaces: localStorage.getItem('ui-spaces') !== 'false',
     showHighlight: localStorage.getItem('ui-highlight') !== 'false',
     layoutMode: ['aligned', 'mixed', 'original'].includes(localStorage.getItem('ui-layout')) ? localStorage.getItem('ui-layout') : 'aligned',
-    copyFormat: 'plain',
     selectedSegmentId: null,
     sidebarEntry: null,
     sidebarSegment: null,
@@ -57,7 +56,6 @@ const UI = {
         modalTitle: '信息与说明', modalLegend: '图例说明', modalDict: '词典数据', modalTime: '处理耗时', modalAbout: '关于项目', modalDownload: '前往国立国语院下载页面 ↗',
         audioError: '无法播放音频', copyEmpty: '没有可复制的文本', copyFailed: '复制失败',
         prevPage: '上一页', nextPage: '下一页',
-        copyPlain: '当前文本', copyParen: '漢字(한자)', copyRuby: 'Ruby 注音',
         relationsTitle: '相关词'
     },
     ko: {
@@ -82,7 +80,6 @@ const UI = {
         modalTitle: '정보 및 안내', modalLegend: '범례 안내', modalDict: '사전 데이터', modalTime: '처리 시간', modalAbout: '프로젝트 정보', modalDownload: '국립국어원 다운로드 페이지로 이동 ↗',
         audioError: '음원 링크를 재생할 수 없습니다', copyEmpty: '복사할 텍스트가 없습니다', copyFailed: '복사 실패',
         prevPage: '이전', nextPage: '다음',
-        copyPlain: '표시 텍스트', copyParen: '漢字(한자)', copyRuby: 'Ruby 태그',
         relationsTitle: '관련어'
     },
     en: {
@@ -107,7 +104,6 @@ const UI = {
         modalTitle: 'Information & Legend', modalLegend: 'Legend', modalDict: 'Dictionary Data', modalTime: 'Processing Time', modalAbout: 'About Project', modalDownload: 'Go to National Institute of Korean Language download ↗',
         audioError: 'Could not play audio', copyEmpty: 'No text to copy', copyFailed: 'Copy failed',
         prevPage: 'Prev', nextPage: 'Next',
-        copyPlain: 'Shown text', copyParen: 'Hanja(Hangul)', copyRuby: 'Ruby HTML',
         relationsTitle: 'Related'
     }
 };
@@ -194,7 +190,6 @@ const btnSearch = document.getElementById('btn-search');
 const inputSearch = document.getElementById('search-input');
 const selectSearch = document.getElementById('search-type');
 const selectLanguage = document.getElementById('language-select');
-const selectCopyFormat = document.getElementById('copy-format');
 
 function updateLayoutButton() {
     btnLayout.querySelectorAll('.mode-option').forEach(el => {
@@ -379,11 +374,6 @@ function applyLanguage() {
     btnEtym.textContent = t('etym');
     updateLayoutButton();
     btnCopy.textContent = t('copy');
-    if (selectCopyFormat && selectCopyFormat.options.length >= 3) {
-        selectCopyFormat.options[0].textContent = t('copyPlain');
-        selectCopyFormat.options[1].textContent = t('copyParen');
-        selectCopyFormat.options[2].textContent = t('copyRuby');
-    }
     btnClear.textContent = t('clear');
     btnShowSpaces.textContent = state.showSpaces ? t('hideSpaces') : t('showSpaces');
     updateHighlightState();
@@ -480,12 +470,6 @@ btnShowSpaces.addEventListener('click', () => {
     btnShowSpaces.textContent = state.showSpaces ? t('hideSpaces') : t('showSpaces');
     renderResult();
 });
-
-if (selectCopyFormat) {
-    selectCopyFormat.addEventListener('change', () => {
-        state.copyFormat = selectCopyFormat.value;
-    });
-}
 
 btnHighlight.addEventListener('click', () => {
     state.showHighlight = !state.showHighlight;
@@ -1276,18 +1260,8 @@ function closeSidebar() {
 }
 
 function copyResult() {
-    const fmt = state.copyFormat || 'plain';
     const text = state.segments
-        .map(s => {
-            const disp = getSegmentDisplayText(s);
-            if (fmt === 'paren' && disp !== s.original && s.status !== 'kept') {
-                return `${disp}(${s.original})`;
-            }
-            if (fmt === 'ruby' && disp !== s.original && s.status !== 'kept') {
-                return `<ruby>${escapeHTML(disp)}<rt>${escapeHTML(s.original)}</rt></ruby>`;
-            }
-            return disp;
-        })
+        .map(s => getSegmentDisplayText(s))
         .join('');
 
     if (!text) {
