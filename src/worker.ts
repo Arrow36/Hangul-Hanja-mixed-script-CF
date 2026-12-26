@@ -1,4 +1,7 @@
 import { batchCandidates, batchOrigins, entryDetail, rawEntry, search } from './db';
+import snapshotMeta from '../docs/dictionary-snapshot.json';
+
+const CACHE_VERSION = snapshotMeta.data_version || 'v1';
 
 interface Env { DB: D1Database; RAW_DB: D1Database; ASSETS: Fetcher }
 const json = (body: unknown, status = 200, cacheControl = 'no-store') =>
@@ -79,8 +82,8 @@ async function api(request: Request, env: Env, ctx?: ExecutionContext): Promise<
     const words = wordsOf((await bodyOf(request))?.words);
     if (!words) return error('INVALID_WORDS', 'Expected up to 80 words of 1–100 characters', 400);
     const canonical = [...words].sort();
-    const hash = await sha256Hex(`${path}\0${JSON.stringify(canonical)}`);
-    const cacheKey = new Request(new URL(`/__edge_cache${path}?k=${hash}`, url));
+    const hash = await sha256Hex(`${CACHE_VERSION}\0${path}\0${JSON.stringify(canonical)}`);
+    const cacheKey = new Request(new URL(`/__edge_cache/${CACHE_VERSION}${path}?k=${hash}`, url));
     return cachedResponse(cacheKey, ctx, async () => {
       const payload = path.endsWith('/origins') ? await batchOrigins(env.DB, canonical) : await batchCandidates(env.DB, canonical);
       return json(payload, 200, 'public, max-age=3600, s-maxage=86400');
@@ -93,7 +96,7 @@ async function api(request: Request, env: Env, ctx?: ExecutionContext): Promise<
     const page = Number(url.searchParams.get('page') ?? 1);
     const size = Number(url.searchParams.get('page_size') ?? 20);
     if (!query || query.length > 200 || !['written_form', 'origin', 'entry_id'].includes(type) || !Number.isInteger(page) || page < 1 || page > 10000 || !Number.isInteger(size) || size < 1 || size > 100 || (type === 'entry_id' && !/^\d+$/.test(query))) return error('INVALID_QUERY', 'Invalid lookup parameters', 400);
-    const cacheKey = new Request(url.toString());
+    const cacheKey = new Request(new URL(`/__edge_cache/${CACHE_VERSION}${path}${url.search}`, url));
     return cachedResponse(cacheKey, ctx, async () => json(await search(env.DB, query, type, page, size), 200, READ_CACHE_CONTROL));
   }
 
@@ -101,7 +104,7 @@ async function api(request: Request, env: Env, ctx?: ExecutionContext): Promise<
   if (entryMatch) {
     const id = Number(entryMatch[1]);
     if (!Number.isSafeInteger(id) || id < 1) return error('INVALID_ENTRY_ID', 'Invalid entry ID', 400);
-    const cacheKey = new Request(url.toString());
+    const cacheKey = new Request(new URL(`/__edge_cache/${CACHE_VERSION}${path}${url.search}`, url));
     if (entryMatch[2]) {
       return cachedResponse(cacheKey, ctx, async () => {
         const raw = await rawEntry(env.RAW_DB, id);
@@ -133,7 +136,7 @@ async function api(request: Request, env: Env, ctx?: ExecutionContext): Promise<
   }
 
   if (path === '/api/version' || path === '/api/stats') {
-    const cacheKey = new Request(url.toString());
+    const cacheKey = new Request(new URL(`/__edge_cache/${CACHE_VERSION}${path}`, url));
     return cachedResponse(cacheKey, ctx, async () => {
       const metadata = await env.DB.prepare('SELECT data_version,parser_version,total_entries,total_senses,total_examples,origin_entries FROM import_metadata LIMIT 1').first<Record<string, number | string | null>>();
       const stats = { total_entries: metadata?.total_entries ?? 0, total_senses: metadata?.total_senses ?? 0, total_examples: metadata?.total_examples ?? 0, entries_with_hanja_origin: metadata?.origin_entries ?? 0 };
