@@ -34,7 +34,7 @@
         }
 
         .reading-text {
-            font-family: 'Noto Serif KR', 'Batang', 'AppleMyungjo', 'Songti SC', 'SimSun', serif;
+            font-family: 'Noto Serif KR', 'Batang', 'SimSun', serif;
             font-size: 1.25rem;
             line-height: 2.0;
         }
@@ -340,8 +340,8 @@
 
         .align-result {
             font-size: 1.28rem;
-            font-family: 'Noto Serif KR', 'Batang', 'AppleMyungjo', 'Songti SC', 'SimSun', serif;
-            font-weight: 400;
+            font-family: 'Noto Serif KR', serif;
+            font-weight: 600;
         }
 
         .align-single {
