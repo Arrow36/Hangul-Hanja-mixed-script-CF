@@ -530,6 +530,9 @@ document.addEventListener('click', (e) => {
     if (sel && !sel.isCollapsed && sel.toString().length > 0) return;
     const target = e.target;
     if (!(target instanceof Element)) return;
+    if (!target.isConnected) return;
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    if (path.some(node => node instanceof Element && node.matches('#sidebar, #result-toolbar, header .controls, #info-modal, #btn-info-modal'))) return;
     const segEl = target.closest('[data-segment-id]');
     if (segEl && elResult.contains(segEl)) {
         const segId = parseInt(segEl.dataset.segmentId, 10);
@@ -785,6 +788,7 @@ async function applyCandidateChoice(segmentId, candidateIndex) {
     if (!candidate) return;
     if ('replacement' in candidate && 'is_reliable' in candidate) {
         selectionGate.cancel();
+        state.selectedSegmentId = segmentId;
         applyLocalCandidateToSegment(seg, candidate);
         if (state.userChoices) state.userChoices.set(seg.original, candidate.entry_id);
         for (const other of state.segments) {
@@ -795,7 +799,11 @@ async function applyCandidateChoice(segmentId, candidateIndex) {
             }
         }
         renderResult();
-        if (!state.sidebarClosed && state.selectedSegmentId === segmentId) lookupEntry(candidate.entry_id, seg);
+        if (!state.sidebarClosed && (state.selectedSegmentId === segmentId || state.sidebarSegment === seg)) {
+            state.sidebarSegment = seg;
+            if (state.sidebarEntry) renderSidebar(seg);
+            lookupEntry(candidate.entry_id, seg);
+        }
         return;
     }
     const request = selectionGate.begin();
@@ -816,7 +824,11 @@ async function applyCandidateChoice(segmentId, candidateIndex) {
             selection_reason: 'user_selected', status: data.is_reliable ? 'converted' : 'ambiguous'
         });
         renderResult();
-        if (!state.sidebarClosed && state.selectedSegmentId === segmentId) lookupEntry(candidate.entry_id, seg);
+        if (!state.sidebarClosed && (state.selectedSegmentId === segmentId || state.sidebarSegment === seg)) {
+            state.sidebarSegment = seg;
+            if (state.sidebarEntry) renderSidebar(seg);
+            lookupEntry(candidate.entry_id, seg);
+        }
     } catch (error) {
         if (!request.isCurrent() || error.name === 'AbortError') return;
         showToast(t('error'));

@@ -69,11 +69,20 @@ test('full candidate resolves locally in 0ms and propagates to matching ambiguou
     await h.ctx.applyCandidateChoice(0, 1);
     assert.equal(h.pending.length, 1);
     assert.equal(h.pending[0].url, '/api/entries/11');
+    assert.equal(h.ctx.state.selectedSegmentId, 0);
     assert.equal(seg0.display_text, '謝過');
     assert.equal(seg0.status, 'converted');
     assert.equal(seg1.display_text, '謝過');
     assert.equal(seg1.status, 'converted');
     assert.equal(h.ctx.state.userChoices.get('사과'), 11);
+
+    // Clicking another candidate afterwards keeps selection and updates sidebar lookup
+    await h.ctx.applyCandidateChoice(0, 0);
+    assert.equal(h.pending.length, 2);
+    assert.equal(h.pending[1].url, '/api/entries/10');
+    assert.equal(h.ctx.state.selectedSegmentId, 0);
+    assert.equal(seg0.display_text, '沙果');
+    assert.equal(seg0.matched_entry_id, 10);
 });
 test('explicit /kr overrides saved language and navigation preserves URL details',()=>{
     const ctx={location:{pathname:'/kr',search:'?source=share',hash:'#text',protocol:'https:'},navigator:{languages:['en-US']},localStorage:{getItem:()=> 'zh',setItem(){}},document:{},history:{pushState(_a,_b,url){ctx.url=url;}}};
